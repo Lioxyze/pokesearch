@@ -44,7 +44,7 @@ if (!g.includes('signingConfigs')) g = g.replace(/buildTypes \{\s*release \{/, `
         release {
             signingConfig signingConfigs.release`)
 writeFileSync('android/app/build.gradle', g)
-run('gradlew.bat assembleRelease --console=plain -q', resolve('android'))
+run('.\\gradlew.bat assembleRelease --console=plain -q', resolve('android'))
 mkdirSync('release', { recursive: true })
 copyFileSync('android/app/build/outputs/apk/release/app-release.apk', 'release/Kileki.apk')
 console.log('OK release/Kileki.apk')
