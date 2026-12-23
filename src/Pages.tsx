@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState } from 'react'
+import { ALL, SETS, TYPES, artUrl, familyOf, thumbUrl, type Species } from './data'
+import { normalize } from './quiz'
+import { coins, ITEMS, levelOf, type Item, type Save } from './save'
+import type { Player } from './cloud'
+import { Pic } from './QuizScreen'
+
+type Update = (fn: (s: Save) => Save) => void
+
+export function Notebook({ save }: { save: Save }) {
+  const [setId, setSetId] = useState('g1')
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Species | null>(null)
+  const pool = SETS.find((s) => s.id === setId)!.pool
+  const n = normalize(q)
+  const list = n ? ALL.filter((s) => normalize(s[save.lang]).includes(n) || String(s.id) === n) : pool
+  return (
+    <>
+      <h1>Carnet</h1>
+      <div className="filters">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" aria-label="Rechercher un Pokémon" />
+        <select value={setId} onChange={(e) => { setSetId(e.target.value); setQ('') }} aria-label="Génération">
+          {SETS.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+        </select>
+      </div>
+      {!list.length && <p>Aucun Pokémon ne correspond à «&nbsp;{q}&nbsp;».</p>}
+      <ul className="grid">
+        {list.map((s) => (
+          <li key={s.id}><button onClick={() => setOpen(s)}>
+            <Pic src={thumbUrl(s.id)} alt="" /><span>{s[save.lang]}</span><Dots level={save.mastery[s.id]?.l ?? 0} />
+          </button></li>
+        ))}
+      </ul>
+      {open && <Sheet species={open} save={save} onPick={setOpen} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
+const Dots = ({ level }: { level: number }) =>
+  <span className="dots" role="img" aria-label={`Maîtrise ${level} sur 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= level ? 'on' : ''} />)}</span>
+
+function Sheet({ species, save, onPick, onClose }: { species: Species; save: Save; onPick: (s: Species) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  const family = familyOf(species.id)
+  return (
+    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close() }}>
+      <div className="sheet">
+        <div className={`card small frame-${save.frame}`}><Pic key={species.id} src={artUrl(species.id)} alt={species[save.lang]} /></div>
+        <h2>{species[save.lang]}</h2>
+        <p>N° {species.id} · génération {species.gen} · {save.lang === 'fr' ? `en anglais : ${species.en}` : `en français : ${species.fr}`}</p>
+        <p className="types">{species.types.map((t) => <span key={t} style={{ background: TYPES[t]?.[1] }}>{TYPES[t]?.[0] ?? t}</span>)}</p>
+        {family.length > 1 ? (
+          <div className="family">{family.map((stage, i) => (
+            <div key={i}><small>{i === 0 ? 'Base' : `Évolution ${i}`}</small>
+              <div>{stage.map((s) => <button key={s.id} aria-current={s.id === species.id || undefined} onClick={() => onPick(s)}><Pic src={thumbUrl(s.id)} alt="" />{s[save.lang]}</button>)}</div>
+            </div>))}</div>
+        ) : <p>Il n’a aucune évolution.</p>}
+        <button className="primary" onClick={() => ref.current?.close()}>Fermer</button>
+      </div>
+    </dialog>
+  )
+}
+
+const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs de l’appli'], ['frame', 'Cadres'], ['avatar', 'Avatars']]
+export function Shop({ save, update }: { save: Save; update: Update }) {
+  const purse = coins(save)
+  return (
+    <>
+      <h1>Boutique</h1>
+      <p>Tu as <b>{purse} pièces</b>. Tu en gagnes à chaque bonne réponse.</p>
+      {KINDS.map(([kind, title]) => (
+        <section key={kind}><h2>{title}</h2><div className="shop">
+          {ITEMS.filter((i) => i.kind === kind).map((i) => {
+            const owned = save.owned.includes(i.id), used = save[kind] === i.id
+            return (
+              <button key={i.id} disabled={used || (!owned && purse < i.price)} className={used ? 'used' : ''}
+                onClick={() => update((s) => {
+                  if (!s.owned.includes(i.id) && coins(s) < i.price) return s
+                  return { ...s, owned: [...new Set([...s.owned, i.id])], [kind]: i.id, lookAt: Date.now() }
+                })}>
+                {kind === 'theme' ? <span className="swatch" style={{ background: i.look }} /> : kind === 'frame' ? <span className={`swatch frame-${i.id}`} /> : <span className="emoji">{i.look}</span>}
+                <b>{i.name}</b><span>{used ? 'Utilisé' : owned ? 'Utiliser' : `${i.price} pièces`}</span>
+              </button>
+            )
+          })}
+        </div></section>
+      ))}
+    </>
+  )
+}
+
+interface ProfileProps { save: Save; update: Update; player: Player | null; cloudReady: boolean; cloudMsg: string; onSignIn: () => void; onSignOut: () => void }
+export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, onSignOut }: ProfileProps) {
+  const l = levelOf(save.xp)
+  const known = Object.values(save.mastery).filter((m) => m.l >= 4).length
+  return (
+    <>
+      <div className="me"><span className="ava">{ITEMS.find((i) => i.id === save.avatar)?.look}</span><div><h1>{player?.name ?? 'Joueur invité'}</h1><p>Niveau {l.level}</p></div></div>
+      <i className="bar thick"><i style={{ width: `${(100 * l.into) / l.need}%` }} /></i>
+      <p>{l.need - l.into} XP avant le niveau {l.level + 1}</p>
+      <dl className="stats">
+        <div><dt>Appris</dt><dd>{known} / {ALL.length}</dd></div><div><dt>Quiz finis</dt><dd>{save.rounds}</dd></div>
+        <div><dt>Réussite</dt><dd>{save.asked ? `${Math.round((100 * save.right) / save.asked)} %` : '–'}</dd></div>
+      </dl>
+      <h2>Compte</h2>
+      {player ? <button className="ghost" onClick={onSignOut}>Se déconnecter</button>
+        : <><p>Connecte-toi pour retrouver ta progression sur le site et sur ton téléphone.</p>
+          <button className="primary" disabled={!cloudReady} onClick={onSignIn}>Continuer avec Google</button>
+          {!cloudReady && <p className="msg">La connexion Google arrive bientôt. En attendant, tout est enregistré sur cet appareil.</p>}</>}
+      <p className="msg" role="status">{cloudMsg}</p>
+      <h2>Langue des noms</h2>
+      <div className="seg">{(['fr', 'en'] as const).map((x) => <button key={x} aria-pressed={save.lang === x} onClick={() => update((s) => ({ ...s, lang: x, lookAt: Date.now() }))}>{x === 'fr' ? 'Français' : 'Anglais'}</button>)}</div>
+      <p className="legal">Kiléki est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI.</p>
+    </>
+  )
+}

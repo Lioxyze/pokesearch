@@ -1,0 +1,50 @@
+// Fabrique release/Kileki.apk, signé avec la clé stable de .signing (à sauvegarder : sans elle, plus de mise à jour possible).
+import { execFileSync, execSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { join, resolve } from 'node:path'
+const root = resolve(import.meta.dirname, '..'); process.chdir(root)
+const jdkDir = resolve('.tools/jdk')
+const env = { ...process.env, JAVA_HOME: join(jdkDir, readdirSync(jdkDir)[0]), ANDROID_HOME: resolve('.tools/sdk') }
+const run = (cmd, cwd = root) => execSync(cmd, { cwd, env, stdio: 'inherit' })
+
+if (!process.argv.includes('--skip-web')) run('npm run build')
+if (!existsSync('android')) {
+  run('npx cap add android')
+  run('npx capacitor-assets generate --android --iconBackgroundColor "#16132b" --iconBackgroundColorDark "#16132b" --splashBackgroundColor "#16132b" --splashBackgroundColorDark "#16132b"')
+}
+if (existsSync('google-services.json')) copyFileSync('google-services.json', 'android/app/google-services.json')
+run('npx cap sync android')
+writeFileSync('android/local.properties', `sdk.dir=${env.ANDROID_HOME.replaceAll('\\', '/')}\n`)
+
+if (!existsSync('.signing/kileki.jks')) {
+  mkdirSync('.signing', { recursive: true })
+  const pass = randomBytes(24).toString('hex')
+  writeFileSync('.signing/keystore.properties', `password=${pass}\n`)
+  execFileSync(join(env.JAVA_HOME, 'bin/keytool.exe'), ['-genkeypair', '-keystore', '.signing/kileki.jks', '-alias', 'kileki', '-keyalg', 'RSA',
+    '-keysize', '2048', '-validity', '10950', '-storepass:env', 'KS_PASS', '-keypass:env', 'KS_PASS', '-dname', 'CN=Kileki'], { env: { ...env, KS_PASS: pass } })
+}
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+const [a, b, c] = version.split('.').map(Number)
+let vars = readFileSync('android/variables.gradle', 'utf8')
+if (!vars.includes('rgcfaIncludeGoogle')) writeFileSync('android/variables.gradle', vars.replace('ext {', 'ext {\n    rgcfaIncludeGoogle = true'))
+let g = readFileSync('android/app/build.gradle', 'utf8')
+g = g.replace(/versionCode \d+/, `versionCode ${a * 10000 + b * 100 + c}`).replace(/versionName ".*"/, `versionName "${version}"`)
+if (!g.includes('signingConfigs')) g = g.replace(/buildTypes \{\s*release \{/, `signingConfigs {
+        release {
+            def ks = new Properties()
+            file('../../.signing/keystore.properties').withInputStream { ks.load(it) }
+            storeFile file('../../.signing/kileki.jks')
+            storePassword ks.password
+            keyAlias 'kileki'
+            keyPassword ks.password
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release`)
+writeFileSync('android/app/build.gradle', g)
+run('gradlew.bat assembleRelease --console=plain -q', resolve('android'))
+mkdirSync('release', { recursive: true })
+copyFileSync('android/app/build/outputs/apk/release/app-release.apk', 'release/Kileki.apk')
+console.log('OK release/Kileki.apk')

@@ -1,0 +1,152 @@
+import { useMemo, useRef, useState } from 'react'
+import { artUrl, thumbUrl, type QuizSet, type Species } from './data'
+import { check, evoQuestion, hintOrder, nameScore, slots, startingHints } from './quiz'
+import type { Answer, Save } from './save'
+
+export type Mode = 'name' | 'evo'
+interface Props {
+  set: QuizSet; mode: Mode; questions: Species[]; save: Save
+  onAnswer: (a: Answer) => void; onDone: (percent: number) => void
+  onQuit: () => void; onReplay: (only?: Species[]) => void
+}
+
+export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onReplay }: Props) {
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState<Answer[]>([])
+  const total = answers.reduce((n, a) => n + a.points, 0)
+  const percent = Math.round(total / questions.length)
+  const answered = answers.length > index
+
+  const answer = (a: Answer) => {
+    if (answered) return
+    const all = [...answers, a]
+    setAnswers(all)
+    onAnswer(a)
+    if (all.length === questions.length) onDone(Math.round(all.reduce((n, x) => n + x.points, 0) / questions.length))
+  }
+
+  if (index >= questions.length) {
+    const missed = questions.filter((_, i) => !answers[i].clean)
+    return (
+      <div className="shell quiz">
+        <main className="result">
+          <h1>{percent >= 90 ? 'Presque par cœur !' : percent >= 60 ? 'Ça rentre bien.' : 'On les revoit ?'}</h1>
+          <p className="big">{percent}&nbsp;%</p>
+          <p>{answers.filter((a) => a.points > 0).length} trouvés sur {questions.length}, +{answers.reduce((n, a) => n + Math.round(a.points / 5), 0)} XP, +{answers.reduce((n, a) => n + Math.round(a.points / 20), 0)} pièces</p>
+          {missed.length > 0 && <>
+            <h2>À revoir</h2>
+            <ul className="missed">{missed.map((s) => <li key={s.id}><Pic src={thumbUrl(s.id)} alt="" /><span>{s[save.lang]}</span></li>)}</ul>
+            <button className="primary" onClick={() => onReplay(missed)}>Rejouer ceux-là</button>
+          </>}
+          <button className={missed.length ? 'ghost' : 'primary'} onClick={() => onReplay()}>Nouveau quiz</button>
+          <button className="ghost" onClick={onQuit}>Retour</button>
+        </main>
+      </div>
+    )
+  }
+
+  const props = { subject: questions[index], pool: set.pool, save, last: answers[index], answer, next: () => setIndex(index + 1) }
+  return (
+    <div className="shell quiz">
+      <header className="top">
+        <button className="ghost small" onClick={onQuit}>Quitter</button>
+        <span>{index + 1} / {questions.length}</span><b>{total} pts</b>
+      </header>
+      <i className="bar"><i style={{ width: `${(100 * answers.length) / questions.length}%` }} /></i>
+      <main>{mode === 'name' ? <NameQuestion key={index} {...props} /> : <EvoQuestionView key={index} {...props} />}</main>
+    </div>
+  )
+}
+
+interface QProps { subject: Species; pool: Species[]; save: Save; last?: Answer; answer: (a: Answer) => void; next: () => void }
+
+function NameQuestion({ subject, save, last, answer, next }: QProps) {
+  const name = subject[save.lang]
+  const order = useMemo(() => hintOrder(name), [name])
+  const start = startingHints(order.length)
+  const [revealed, setRevealed] = useState(start)
+  const [guess, setGuess] = useState('')
+  const [msg, setMsg] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+
+  const submit = () => {
+    if (!guess.trim()) return
+    const v = check(guess, name)
+    if (v === 'ok') return answer({ id: subject.id, points: nameScore(order.length, revealed), clean: revealed === start })
+    setMsg(v === 'close' ? 'Presque ! Vérifie l’orthographe.' : 'Ce n’est pas ça. Essaie encore ou demande une lettre.')
+    input.current?.select()
+  }
+  const hint = () => {
+    const r = revealed + 1
+    setRevealed(r); setMsg('')
+    if (r >= order.length) answer({ id: subject.id, points: 0, clean: false })
+    else input.current?.focus()
+  }
+  const word = slots(name, order, last ? order.length : revealed)
+  return (
+    <>
+      <Card save={save}><Pic src={artUrl(subject.id)} alt={last ? name : 'Pokémon à deviner'} /></Card>
+      <p className={`word ${last ? (last.points ? 'good' : 'bad') : ''}`} style={{ '--n': word.length } as React.CSSProperties}
+        aria-label={word.map((s) => (s.shown ? s.char : '_')).join(' ')}>
+        {word.map((s, i) => <span key={i} className={s.shown ? 'on' : ''}>{s.shown ? s.char : ''}</span>)}
+      </p>
+      {last ? <Outcome last={last} next={next} text={last.points ? `Bien joué, +${last.points} points.` : 'Retiens-le, il reviendra plus souvent.'} /> : (
+        <form onSubmit={(e) => { e.preventDefault(); submit() }}>
+          <input ref={input} value={guess} onChange={(e) => { setGuess(e.target.value); setMsg('') }} placeholder="Son nom…" aria-label="Nom du Pokémon"
+            autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false} enterKeyHint="done" />
+          <button className="primary" disabled={!guess.trim()}>Valider</button>
+          <button type="button" className="ghost" onClick={hint}>
+            {order.length - revealed <= 1 ? 'Voir la réponse' : `Une lettre de plus (reste ${nameScore(order.length, revealed + 1)} pts)`}
+          </button>
+          <p className="msg" role="status">{msg}</p>
+        </form>
+      )}
+    </>
+  )
+}
+
+function EvoQuestionView({ subject, pool, save, last, answer, next }: QProps) {
+  const q = useMemo(() => evoQuestion(subject, pool), [subject, pool])
+  const [chosen, setChosen] = useState<number | null>(null)
+  const label = (s: Species | null) => (s ? s[save.lang] : 'Il n’évolue pas')
+  const name = subject[save.lang]
+  return (
+    <>
+      <Card save={save} small><Pic src={artUrl(subject.id)} alt={name} /></Card>
+      <h1 className="ask">{q.kind === 'next' ? <>En quoi évolue <em>{name}</em>&nbsp;?</> : <>Qui évolue en <em>{name}</em>&nbsp;?</>}</h1>
+      <div className="choices">
+        {q.choices.map((c, i) => (
+          <button key={c?.id ?? 'none'} disabled={!!last} className={last ? (c === q.answer ? 'good' : i === chosen ? 'bad' : 'dim') : ''}
+            onClick={() => { setChosen(i); const ok = c === q.answer; answer({ id: subject.id, points: ok ? 100 : 0, clean: ok }) }}>
+            {c ? <Pic src={artUrl(c.id)} alt="" /> : <span className="stop" aria-hidden="true">Fin</span>}
+            <b>{label(c)}</b>
+          </button>
+        ))}
+      </div>
+      {last && <Outcome last={last} next={next} text={last.points ? 'Exact, +100 points.' : `La bonne réponse : ${label(q.answer)}.`} />}
+    </>
+  )
+}
+
+function Outcome({ last, text, next }: { last: Answer; text: string; next: () => void }) {
+  return (
+    <div className="outcome">
+      <p className={last.points ? 'good' : 'bad'} role="status">{text}</p>
+      <button className="primary" autoFocus onClick={next}>Suivant</button>
+    </div>
+  )
+}
+
+const Card = ({ save, small, children }: { save: Save; small?: boolean; children: React.ReactNode }) =>
+  <div className={`card frame-${save.frame} ${small ? 'small' : ''}`}>{children}</div>
+
+export function Pic({ src, alt }: { src: string; alt: string }) {
+  const [state, setState] = useState<'load' | 'ok' | 'ko'>('load')
+  const [attempt, setAttempt] = useState(0)
+  if (state === 'ko') return (
+    <span className="nopic" role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setState('load'); setAttempt(attempt + 1) }}>
+      Image indisponible. Vérifie ta connexion et touche ici.
+    </span>
+  )
+  return <img key={attempt} src={src} alt={alt} loading="lazy" draggable={false} className={state} onLoad={() => setState('ok')} onError={() => setState('ko')} />
+}
