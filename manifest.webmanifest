@@ -1,2 +1,2 @@
-{ "name": "Kiléki", "short_name": "Kiléki", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#16132b", "theme_color": "#16132b",
+{ "name": "PokéSearch", "short_name": "PokéSearch", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#16132b", "theme_color": "#16132b",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
