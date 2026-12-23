@@ -3,7 +3,8 @@ import { ALL, SETS, TYPES, artUrl, familyOf, thumbUrl, type Species } from './da
 import { normalize } from './quiz'
 import { coins, ITEMS, levelOf, type Item, type Save } from './save'
 import type { Player } from './cloud'
-import { Pic } from './QuizScreen'
+import { BUILD } from './update'
+import { Buddy, Card, Pic, typeColor } from './QuizScreen'
 
 type Update = (fn: (s: Save) => Save) => void
 
@@ -26,7 +27,7 @@ export function Notebook({ save }: { save: Save }) {
       {!list.length && <p>Aucun Pokémon ne correspond à «&nbsp;{q}&nbsp;».</p>}
       <ul className="grid">
         {list.map((s) => (
-          <li key={s.id}><button onClick={() => setOpen(s)}>
+          <li key={s.id}><button style={typeColor(s)} className={save.mastery[s.id]?.l === 5 ? 'holo' : ''} onClick={() => setOpen(s)}>
             <Pic src={thumbUrl(s.id)} alt="" /><span>{s[save.lang]}</span><Dots level={save.mastery[s.id]?.l ?? 0} />
           </button></li>
         ))}
@@ -39,14 +40,14 @@ export function Notebook({ save }: { save: Save }) {
 const Dots = ({ level }: { level: number }) =>
   <span className="dots" role="img" aria-label={`Maîtrise ${level} sur 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= level ? 'on' : ''} />)}</span>
 
-function Sheet({ species, save, onPick, onClose }: { species: Species; save: Save; onPick: (s: Species) => void; onClose: () => void }) {
+export function Sheet({ species, save, onPick, onClose }: { species: Species; save: Save; onPick: (s: Species) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   const family = familyOf(species.id)
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close() }}>
       <div className="sheet">
-        <div className={`card small frame-${save.frame}`}><Pic key={species.id} src={artUrl(species.id)} alt={species[save.lang]} /></div>
+        <Card save={save} species={species} small shine={save.mastery[species.id]?.l === 5}><Pic key={species.id} src={artUrl(species.id)} alt={species[save.lang]} /></Card>
         <h2>{species[save.lang]}</h2>
         <p>N° {species.id} · génération {species.gen} · {save.lang === 'fr' ? `en anglais : ${species.en}` : `en français : ${species.fr}`}</p>
         <p className="types">{species.types.map((t) => <span key={t} style={{ background: TYPES[t]?.[1] }}>{TYPES[t]?.[0] ?? t}</span>)}</p>
@@ -62,13 +63,12 @@ function Sheet({ species, save, onPick, onClose }: { species: Species; save: Sav
   )
 }
 
-const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs de l’appli'], ['frame', 'Cadres'], ['avatar', 'Avatars']]
+const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs'], ['frame', 'Cadres'], ['avatar', 'Avatars']]
 export function Shop({ save, update }: { save: Save; update: Update }) {
   const purse = coins(save)
   return (
     <>
-      <h1>Boutique</h1>
-      <p>Tu as <b>{purse} pièces</b>. Tu en gagnes à chaque bonne réponse.</p>
+      <div className="banner"><div><h1>Boutique</h1><p>{purse} pièces</p></div><Buddy id={52} /></div>
       {KINDS.map(([kind, title]) => (
         <section key={kind}><h2>{title}</h2><div className="shop">
           {ITEMS.filter((i) => i.kind === kind).map((i) => {
@@ -96,22 +96,22 @@ export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, 
   const known = Object.values(save.mastery).filter((m) => m.l >= 4).length
   return (
     <>
-      <div className="me"><span className="ava">{ITEMS.find((i) => i.id === save.avatar)?.look}</span><div><h1>{player?.name ?? 'Joueur invité'}</h1><p>Niveau {l.level}</p></div></div>
+      <div className="me"><span className="ava">{ITEMS.find((i) => i.id === save.avatar)?.look}</span><div><h1>{player?.name ?? 'Joueur invité'}</h1><p>Niveau {l.level}</p></div><Buddy id={143} /></div>
       <i className="bar thick"><i style={{ width: `${(100 * l.into) / l.need}%` }} /></i>
-      <p>{l.need - l.into} XP avant le niveau {l.level + 1}</p>
+      <p className="soft">{l.into} / {l.need} XP</p>
       <dl className="stats">
         <div><dt>Appris</dt><dd>{known} / {ALL.length}</dd></div><div><dt>Quiz finis</dt><dd>{save.rounds}</dd></div>
         <div><dt>Réussite</dt><dd>{save.asked ? `${Math.round((100 * save.right) / save.asked)} %` : '–'}</dd></div>
       </dl>
       <h2>Compte</h2>
       {player ? <button className="ghost" onClick={onSignOut}>Se déconnecter</button>
-        : <><p>Connecte-toi pour retrouver ta progression sur le site et sur ton téléphone.</p>
+        : <><p className="soft">Garde ta progression partout.</p>
           <button className="primary" disabled={!cloudReady} onClick={onSignIn}>Continuer avec Google</button>
           {!cloudReady && <p className="msg">La connexion Google arrive bientôt. En attendant, tout est enregistré sur cet appareil.</p>}</>}
       <p className="msg" role="status">{cloudMsg}</p>
       <h2>Langue des noms</h2>
       <div className="seg">{(['fr', 'en'] as const).map((x) => <button key={x} aria-pressed={save.lang === x} onClick={() => update((s) => ({ ...s, lang: x, lookAt: Date.now() }))}>{x === 'fr' ? 'Français' : 'Anglais'}</button>)}</div>
-      <p className="legal">PokéSearch est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI.</p>
+      <p className="legal">PokéSearch est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI. Version {BUILD}.</p>
     </>
   )
 }

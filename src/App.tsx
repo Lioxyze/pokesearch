@@ -7,11 +7,20 @@ import { cloudReady, signIn, signOut, sync, watchPlayer, type Player } from './c
 import { hasEvoQuestion, pick } from './quiz'
 import { Quiz, type Mode } from './QuizScreen'
 import { Notebook, Profile, Shop } from './Pages'
+import { Home, Launcher } from './Home'
+import { APK_URL, checkUpdate, type UpdateState } from './update'
 
 type Tab = 'home' | 'notebook' | 'shop' | 'profile'
 interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number }
-const TABS: [Tab, string][] = [['home', 'Jouer'], ['notebook', 'Carnet'], ['shop', 'Boutique'], ['profile', 'Profil']]
-const LENGTHS = [10, 20, 0] // 0 = toute la sélection
+const TABS: [Tab, string, string][] = [
+  ['home', 'Accueil', 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'],
+  ['notebook', 'Carnet', 'M5 8h14v12H5zM7 5h10M9 2h6'],
+  ['shop', 'Boutique', 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0'],
+  ['profile', 'Profil', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5 8-5s7 1 8 5'],
+]
+export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+export const Logo = () => <span className="brand"><img src="./logo.svg" alt="" /><b>Poké<em>Search</em></b></span>
+
 
 export function App() {
   const [save, setSave] = useState(load)
@@ -20,6 +29,12 @@ export function App() {
   const [player, setPlayer] = useState<Player | null>(null)
   const [cloudMsg, setCloudMsg] = useState('')
   const saveRef = useRef(save)
+  const [setId, setSetId] = useState('g1')
+  const [launch, setLaunch] = useState<Mode | null>(null)
+  const [updating, setUpdating] = useState<UpdateState>('none')
+  const playing = useRef(false)
+  playing.current = round !== null
+  useEffect(() => { void checkUpdate(() => playing.current, setUpdating) }, [])
 
   const update = useCallback((fn: (s: Save) => Save) => {
     const next = fn(saveRef.current)
@@ -57,14 +72,19 @@ export function App() {
 
   // Bouton retour d'Android.
   const back = useRef(() => {})
-  back.current = () => { if (round) setRound(null); else if (tab !== 'home') setTab('home'); else void NativeApp.exitApp() }
+  back.current = () => {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+    if (dialog) dialog.close(); else if (round) setRound(null); else if (tab !== 'home') setTab('home'); else void NativeApp.exitApp()
+  }
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
     const h = NativeApp.addListener('backButton', () => back.current())
     return () => { void h.then((x) => x.remove()) }
   }, [])
 
-  const start = (set: QuizSet, mode: Mode, count: number) => {
+  const start = (set: QuizSet, mode: Mode, count: number, only?: Species[]) => {
+    setLaunch(null)
+    if (only) { setRound({ set, mode, questions: only, key: Date.now() }); return }
     const pool = mode === 'evo' ? set.pool.filter((s) => hasEvoQuestion(s, set.pool)) : set.pool
     const questions = pick(pool, count || pool.length, (id) => saveRef.current.mastery[id]?.l ?? 0)
     setRound({ set, mode, questions, key: Date.now() })
@@ -84,15 +104,16 @@ export function App() {
   return (
     <div className="shell">
       <header className="top">
-        <span className="brand">PokéSearch</span>
+        <Logo />
         <button className="who" onClick={() => setTab('profile')} aria-label={`Profil, niveau ${lvl.level}`}>
-          <span className="lvl">Niv. {lvl.level}</span>
-          <span className="coins">{coins(save)} pièces</span>
+          <span className="coins">Niv. {lvl.level}<b>{coins(save)} pièces</b></span>
           <span className="ava">{ITEMS.find((i) => i.id === save.avatar)?.look}</span>
         </button>
       </header>
       <main>
-        {tab === 'home' && <Home save={save} onStart={start} />}
+        {updating === 'apk' && <a className="notice" href={APK_URL}>Une nouvelle version de l’appli est disponible. Touche ici pour l’installer.</a>}
+        {tab === 'home' && <Home save={save} setId={setId} onSet={(id) => { setSetId(id); setLaunch('name') }} onMode={setLaunch}
+          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} />}
         {tab === 'notebook' && <Notebook save={save} />}
         {tab === 'shop' && <Shop save={save} update={update} />}
         {tab === 'profile' && (
@@ -105,44 +126,14 @@ export function App() {
             }} />
         )}
       </main>
-      <nav className="tabs">
-        {TABS.map(([id, label]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>)}
-      </nav>
+      <div className="dock">
+        <nav className="tabs">
+          {TABS.map(([id, label, d]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><Icon d={d} />{label}</button>)}
+        </nav>
+        <button className="play" aria-label="Lancer un quiz" onClick={() => setLaunch('name')}><Icon d="M8 5l11 7-11 7z" /></button>
+      </div>
+      {launch && <Launcher save={save} setId={setId} mode={launch} onStart={start} onClose={() => setLaunch(null)} />}
+      {updating === 'downloading' && <div className="updating" role="status"><img src="./logo.svg" alt="" /><b>Mise à jour…</b><p>Quelques secondes et c’est prêt.</p></div>}
     </div>
-  )
-}
-
-function Home({ save, onStart }: { save: Save; onStart: (s: QuizSet, m: Mode, n: number) => void }) {
-  const [setId, setSetId] = useState('g1')
-  const [mode, setMode] = useState<Mode>('name')
-  const [count, setCount] = useState(10)
-  const set = SETS.find((s) => s.id === setId)!
-  const known = (s: QuizSet) => s.pool.filter((p) => (save.mastery[p.id]?.l ?? 0) >= 4).length
-  return (
-    <>
-      <h1>On révise quoi&nbsp;?</h1>
-      <div className="modes" role="group" aria-label="Type de quiz">
-        <button aria-pressed={mode === 'name'} onClick={() => setMode('name')}><b>Trouve le nom</b><span>Une image, quelques lettres</span></button>
-        <button aria-pressed={mode === 'evo'} onClick={() => setMode('evo')}><b>Évolutions</b><span>Qui évolue en qui&nbsp;?</span></button>
-      </div>
-      <div className="sets" role="group" aria-label="Sélection de Pokémon">
-        {SETS.map((s) => {
-          const k = known(s), best = save.best[`${s.id}:${mode}`]
-          return (
-            <button key={s.id} className={s.id === 'g1' ? 'set wide' : 'set'} aria-pressed={s.id === setId} onClick={() => setSetId(s.id)}>
-              <b>{s.title}</b><span>{s.sub}</span>
-              <i className="bar"><i style={{ width: `${(100 * k) / s.pool.length}%` }} /></i>
-              <span>{k} / {s.pool.length} appris{best !== undefined && ` · record ${best} %`}</span>
-            </button>
-          )
-        })}
-      </div>
-      <div className="go">
-        <div className="seg" role="group" aria-label="Nombre de questions">
-          {LENGTHS.map((n) => <button key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n || 'Tout'}</button>)}
-        </div>
-        <button className="primary" onClick={() => onStart(set, mode, count)}>Lancer le quiz</button>
-      </div>
-    </>
   )
 }

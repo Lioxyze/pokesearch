@@ -1,2 +1,2 @@
-{ "name": "PokéSearch", "short_name": "PokéSearch", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#16132b", "theme_color": "#16132b",
+{ "name": "PokéSearch", "short_name": "PokéSearch", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#17142f", "theme_color": "#17142f",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

@@ -11,7 +11,7 @@ const run = (cmd, cwd = root) => execSync(cmd, { cwd, env, stdio: 'inherit' })
 if (!process.argv.includes('--skip-web')) run('npm run build')
 if (!existsSync('android')) {
   run('npx cap add android')
-  run('npx capacitor-assets generate --android --iconBackgroundColor "#16132b" --iconBackgroundColorDark "#16132b" --splashBackgroundColor "#16132b" --splashBackgroundColorDark "#16132b"')
+  run('npx capacitor-assets generate --android --iconBackgroundColor "#2b2753" --iconBackgroundColorDark "#2b2753" --splashBackgroundColor "#2b2753" --splashBackgroundColorDark "#2b2753"')
 }
 if (existsSync('google-services.json')) copyFileSync('google-services.json', 'android/app/google-services.json')
 run('npx cap sync android')

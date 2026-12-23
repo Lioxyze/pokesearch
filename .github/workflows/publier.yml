@@ -1,0 +1,30 @@
+# À chaque push sur main : tests, puis mise à jour du site et de l'appli déjà installée.
+name: Publier
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Paquet de mise à jour de l'appli
+        run: |
+          BUILD=$(git rev-list --count HEAD)
+          (cd dist && zip -qr "../app-$BUILD.zip" .)
+          mv "app-$BUILD.zip" dist/
+          printf '{"build":%s,"native":%s,"file":"app-%s.zip","sha256":"%s"}\n' "$BUILD" "$(node -p "require('./src/native.json').api")" "$BUILD" "$(sha256sum "dist/app-$BUILD.zip" | cut -d' ' -f1)" > dist/update.json
+          cat dist/update.json
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: pages
+        uses: actions/deploy-pages@v4

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALL, BY_ID, SETS, evolutionsOf, familyOf } from './data'
 import { check, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, startingHints } from './quiz'
+import { decide } from './update'
 import { applyAnswer, coins, emptySave, levelOf, merge } from './save'
 
 describe('données', () => {
@@ -42,6 +43,14 @@ describe('évolutions', () => {
     }
   })
   it('Raichu n’évolue pas', () => expect(evolutionsOf(26)).toEqual([]))
+})
+it('mise à jour de l’appli', () => {
+  const r = { build: 12, native: 1, file: '', sha256: '' }
+  expect(decide(r, 11, 1, [])).toBe('get')
+  expect(decide(r, 12, 1, [])).toBe('none')
+  expect(decide(r, 13, 1, [])).toBe('none')
+  expect(decide(r, 11, 1, ['12'])).toBe('none') // version qui a planté : pas de boucle
+  expect(decide({ ...r, native: 2 }, 11, 1, [])).toBe('apk')
 })
 describe('progression', () => {
   it('tirage sans doublon', () => expect(new Set(pick(SETS[0].pool, 151, () => 5)).size).toBe(151))

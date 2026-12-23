@@ -15,12 +15,12 @@ export interface Save {
 
 export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar'; name: string; price: number; look: string }
 export const ITEMS: Item[] = [
-  { id: 'nuit', kind: 'theme', name: 'Nuit violette', price: 0, look: '#ffb52e' },
-  { id: 'jour', kind: 'theme', name: 'Plein jour', price: 0, look: '#f5f0e4' },
-  { id: 'lagon', kind: 'theme', name: 'Lagon', price: 150, look: '#2ed3c6' },
-  { id: 'braise', kind: 'theme', name: 'Braise', price: 300, look: '#ff6a3d' },
-  { id: 'foret', kind: 'theme', name: 'Sous-bois', price: 300, look: '#8fd14f' },
-  { id: 'bonbon', kind: 'theme', name: 'Bonbon', price: 500, look: '#ff7ac0' },
+  { id: 'nuit', kind: 'theme', name: 'Lavande', price: 0, look: '#b9a5ff' },
+  { id: 'jour', kind: 'theme', name: 'Menthe', price: 0, look: '#7ee0cf' },
+  { id: 'lagon', kind: 'theme', name: 'Ciel', price: 150, look: '#8fb4f2' },
+  { id: 'braise', kind: 'theme', name: 'Corail', price: 300, look: '#ff9d8a' },
+  { id: 'foret', kind: 'theme', name: 'Feuille', price: 300, look: '#94d6a0' },
+  { id: 'bonbon', kind: 'theme', name: 'Bonbon', price: 500, look: '#ff9ebb' },
   { id: 'simple', kind: 'frame', name: 'Cadre simple', price: 0, look: '' },
   { id: 'pointille', kind: 'frame', name: 'Couture', price: 100, look: '' },
   { id: 'double', kind: 'frame', name: 'Double trait', price: 200, look: '' },
