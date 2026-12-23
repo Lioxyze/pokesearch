@@ -1,1 +1,8 @@
-null
+{
+  "apiKey": "AIzaSyDoxFlIJcVu55Qt5jnlipHlPsLIDCPt3qY",
+  "authDomain": "pokesearch-2ea01.firebaseapp.com",
+  "projectId": "pokesearch-2ea01",
+  "storageBucket": "pokesearch-2ea01.firebasestorage.app",
+  "messagingSenderId": "560742486809",
+  "appId": "1:560742486809:web:ed93804d6e01602c766b88"
+}

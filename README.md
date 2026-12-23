@@ -1,9 +1,9 @@
-# Kiléki
+# PokéSearch
 
 Quiz de fan, gratuit et non officiel, pour apprendre les noms et les évolutions des Pokémon. Site et application Android à partir du même code.
 
-- Site : https://lioxyze.github.io/quiz-151/
-- APK : https://github.com/Lioxyze/quiz-151/releases/latest/download/Kileki.apk
+- Site : https://lioxyze.github.io/pokesearch/
+- APK : https://github.com/Lioxyze/pokesearch/releases/latest/download/PokeSearch.apk
 
 ## Commandes
 - `npm run dev` : version locale

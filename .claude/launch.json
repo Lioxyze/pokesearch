@@ -1,1 +1,1 @@
-{ "version": "0.0.1", "configurations": [{ "name": "kileki", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5317 }] }
+{ "version": "0.0.1", "configurations": [{ "name": "pokesearch", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5317 }] }

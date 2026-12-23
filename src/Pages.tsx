@@ -111,7 +111,7 @@ export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, 
       <p className="msg" role="status">{cloudMsg}</p>
       <h2>Langue des noms</h2>
       <div className="seg">{(['fr', 'en'] as const).map((x) => <button key={x} aria-pressed={save.lang === x} onClick={() => update((s) => ({ ...s, lang: x, lookAt: Date.now() }))}>{x === 'fr' ? 'Français' : 'Anglais'}</button>)}</div>
-      <p className="legal">Kiléki est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI.</p>
+      <p className="legal">PokéSearch est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI.</p>
     </>
   )
 }

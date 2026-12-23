@@ -1,4 +1,4 @@
-// Fabrique release/Kileki.apk, signé avec la clé stable de .signing (à sauvegarder : sans elle, plus de mise à jour possible).
+// Fabrique release/PokeSearch.apk, signé avec la clé stable de .signing (à sauvegarder : sans elle, plus de mise à jour possible).
 import { execFileSync, execSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
@@ -46,5 +46,5 @@ if (!g.includes('signingConfigs')) g = g.replace(/buildTypes \{\s*release \{/, `
 writeFileSync('android/app/build.gradle', g)
 run('.\\gradlew.bat assembleRelease --console=plain -q', resolve('android'))
 mkdirSync('release', { recursive: true })
-copyFileSync('android/app/build/outputs/apk/release/app-release.apk', 'release/Kileki.apk')
-console.log('OK release/Kileki.apk')
+copyFileSync('android/app/build/outputs/apk/release/app-release.apk', 'release/PokeSearch.apk')
+console.log('OK release/PokeSearch.apk')

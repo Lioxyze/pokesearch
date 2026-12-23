@@ -84,7 +84,7 @@ export function App() {
   return (
     <div className="shell">
       <header className="top">
-        <span className="brand">Kiléki</span>
+        <span className="brand">PokéSearch</span>
         <button className="who" onClick={() => setTab('profile')} aria-label={`Profil, niveau ${lvl.level}`}>
           <span className="lvl">Niv. {lvl.level}</span>
           <span className="coins">{coins(save)} pièces</span>

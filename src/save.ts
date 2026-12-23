@@ -75,8 +75,9 @@ export function applyAnswer(s: Save, a: Answer, now = Date.now()): Save {
   }
 }
 
-const KEY = 'kileki:save'
+const KEY = 'pokesearch:save'
+const OLD_KEY = 'kileki:save' // premier nom de l’appli : la progression déjà faite est reprise
 export function load(): Save {
-  try { return { ...emptySave(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return emptySave() }
+  try { return { ...emptySave(), ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}') } } catch { return emptySave() }
 }
 export function store(s: Save) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* stockage plein ou bloqué */ } }
