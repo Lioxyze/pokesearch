@@ -49,42 +49,70 @@ const BY = new Map(ACHIEVEMENTS.map((a) => [a.id, a]))
 export const achievement = (id: string) => BY.get(id)
 export const rewards = (ids: string[]) => ids.reduce((n, id) => n + (BY.get(id)?.reward ?? 0), 0)
 
-export interface Day { d: string; right: number; clean: number; rounds: number; levels: number; fresh: number; done: string[] }
-export const emptyDay = (d = ''): Day => ({ d, right: 0, clean: 0, rounds: 0, levels: 0, fresh: 0, done: [] })
+// Compteurs du jour, de la semaine et du mois : même forme, remis à zéro quand la clé `d` change.
+export interface Day { d: string; right: number; clean: number; rounds: number; levels: number; fresh: number; mystery: number; days: number; done: string[] }
+export const emptyDay = (d = ''): Day => ({ d, right: 0, clean: 0, rounds: 0, levels: 0, fresh: 0, mystery: 0, days: 0, done: [] })
+type Counter = Exclude<keyof Day, 'd' | 'done'>
+export type Period = 'day' | 'week' | 'month'
 export interface Quest { id: string; text: string; goal: number; reward: number; mon: number; value: (d: Day) => number }
-const QUESTS: Quest[] = [
-  { id: 'q-right', text: 'Donne 20 bonnes réponses', goal: 20, reward: 30, mon: 25, value: (d) => d.right },
-  { id: 'q-clean', text: 'Trouve 8 réponses sans aide', goal: 8, reward: 40, mon: 65, value: (d) => d.clean },
-  { id: 'q-rounds', text: 'Finis 2 quiz', goal: 2, reward: 25, mon: 58, value: (d) => d.rounds },
-  { id: 'q-levels', text: 'Réussis un niveau d’aventure', goal: 1, reward: 30, mon: 6, value: (d) => d.levels },
-  { id: 'q-fresh', text: 'Découvre 5 nouveaux Pokémon', goal: 5, reward: 35, mon: 133, value: (d) => d.fresh },
-  { id: 'q-more', text: 'Donne 40 bonnes réponses', goal: 40, reward: 60, mon: 143, value: (d) => d.right },
-]
+const TEXT: Record<Counter, [(n: number) => string, number]> = {
+  right: [(n) => `Donne ${n} bonnes réponses`, 25], clean: [(n) => `Trouve ${n} réponses sans aide`, 65], rounds: [(n) => `Finis ${n} quiz`, 58],
+  levels: [(n) => (n > 1 ? `Réussis ${n} niveaux d’aventure` : 'Réussis un niveau d’aventure'), 6], fresh: [(n) => `Découvre ${n} nouveaux Pokémon`, 133],
+  mystery: [(n) => (n > 1 ? `Trouve ${n} Pokémon mystère` : 'Trouve un Pokémon mystère'), 132], days: [(n) => `Joue ${n} jours`, 143],
+}
+const quest = (id: string, k: Counter, goal: number, reward: number): Quest => ({ id, text: TEXT[k][0](goal), goal, reward, mon: TEXT[k][1], value: (d) => d[k] })
+// Trois missions par période ; chaque paire alterne.
+const QUESTS: Record<Period, [Quest, Quest][]> = {
+  day: [[quest('q-right', 'right', 20, 30), quest('q-more', 'right', 40, 60)], [quest('q-clean', 'clean', 8, 40), quest('q-fresh', 'fresh', 5, 35)], [quest('q-mystery', 'mystery', 1, 30), quest('q-levels', 'levels', 1, 30)]],
+  week: [[quest('w-days', 'days', 5, 150), quest('w-right', 'right', 150, 150)], [quest('w-levels', 'levels', 8, 150), quest('w-fresh', 'fresh', 30, 150)], [quest('w-mystery', 'mystery', 7, 200), quest('w-clean', 'clean', 60, 150)]],
+  month: [[quest('m-days', 'days', 20, 600), quest('m-right', 'right', 600, 500)], [quest('m-levels', 'levels', 30, 500), quest('m-fresh', 'fresh', 100, 500)], [quest('m-mystery', 'mystery', 30, 600), quest('m-clean', 'clean', 250, 500)]],
+}
+const LABEL: Record<Period, string> = { day: 'du jour', week: 'de la semaine', month: 'du mois' }
+export const PERIODS: Period[] = ['day', 'week', 'month']
 export const dayKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const dayNumber = (key: string) => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5 }
-/** Trois quêtes par jour, les mêmes pour tout le monde. */
-export function questsOf(key: string): Quest[] {
-  const n = dayNumber(key)
-  return [[0, 5], [1, 4], [2, 3]].map((pair, i) => QUESTS[pair[(n >> i) % 2]])
+/** Jour, lundi de la semaine, ou mois. */
+export function periodKey(p: Period, now: number) {
+  const d = new Date(now)
+  return p === 'day' ? dayKey(now) : p === 'month' ? dayKey(now).slice(0, 7) : dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7), 12).getTime())
 }
-export const today = (save: Save, now = Date.now()): Day => (save.day.d === dayKey(now) ? save.day : emptyDay(dayKey(now)))
+const turnOf = (p: Period, now: number) => { const d = new Date(now), n = dayNumber(periodKey('week', now)); return p === 'day' ? dayNumber(dayKey(now)) : p === 'week' ? Math.floor(n / 7) : d.getFullYear() * 12 + d.getMonth() }
+/** Trois missions, les mêmes pour tout le monde. */
+export const questsOf = (p: Period, now = Date.now()): Quest[] => QUESTS[p].map((pair, i) => pair[(turnOf(p, now) >> i) % 2])
+export const current = (save: Save, p: Period, now = Date.now()): Day => { const k = periodKey(p, now); return save[p].d === k ? save[p] : emptyDay(k) }
+/** Ajoute aux trois compteurs à la fois. */
+export function bump(save: Save, add: Partial<Record<Counter, number>>, now = Date.now()): Save {
+  const next = { ...save }
+  for (const p of PERIODS) {
+    const c = { ...current(save, p, now) }
+    for (const k of Object.keys(add) as Counter[]) c[k] += add[k]!
+    next[p] = c
+  }
+  return next
+}
 export const streakNow = (save: Save, now = Date.now()) => (save.streak.last && dayNumber(dayKey(now)) - dayNumber(save.streak.last) <= 1 ? save.streak.n : 0)
 
-/** Un quiz est fini : compteurs du jour et série. */
+/** Un quiz est fini : compteurs et série. */
 export function finishRound(save: Save, passed: boolean, now = Date.now()): Save {
-  const day = today(save, now), k = day.d
-  const n = save.streak.last === k ? save.streak.n : streakNow(save, now) + 1
-  return { ...save, rounds: save.rounds + 1, day: { ...day, rounds: day.rounds + 1, levels: day.levels + (passed ? 1 : 0) }, streak: { n, last: k, best: Math.max(save.streak.best, n) } }
+  const k = dayKey(now), first = save.streak.last !== k, n = first ? streakNow(save, now) + 1 : save.streak.n
+  return { ...bump(save, { rounds: 1, levels: passed ? 1 : 0, days: first ? 1 : 0 }, now), rounds: save.rounds + 1, streak: { n, last: k, best: Math.max(save.streak.best, n) } }
 }
-/** Valide les quêtes et succès atteints ; `won` sert au message affiché. */
-export function settle(save: Save, now = Date.now()): { save: Save; won: { name: string; reward: number; mon: number }[] } {
-  const won: { name: string; reward: number; mon: number }[] = []
+
+/** Récompense de connexion : sept cases, puis on recommence. Un jour manqué ne fait rien perdre. */
+export const DAILY = [20, 30, 40, 50, 60, 80, 200]
+export const canClaim = (save: Save, now = Date.now()) => save.daily.last < dayKey(now)
+export const claimDaily = (save: Save, now = Date.now()): Save => (canClaim(save, now) ? { ...save, earned: save.earned + DAILY[save.daily.n % 7], daily: { n: save.daily.n + 1, last: dayKey(now) } } : save)
+
+export interface Won { name: string; reward: number; mon: number }
+/** Valide les missions et succès atteints ; `won` sert au message affiché. */
+export function settle(save: Save, now = Date.now()): { save: Save; won: Won[] } {
+  const won: Won[] = []
   let next = save
-  const day = today(save, now)
-  const quests = questsOf(day.d).filter((q) => !day.done.includes(q.id) && q.value(day) >= q.goal)
-  if (quests.length) {
-    next = { ...next, earned: next.earned + quests.reduce((n, q) => n + q.reward, 0), day: { ...day, done: [...day.done, ...quests.map((q) => q.id)] } }
-    won.push(...quests.map((q) => ({ name: 'Quête du jour réussie', reward: q.reward, mon: q.mon })))
+  for (const p of PERIODS) {
+    const c = current(save, p, now), hit = questsOf(p, now).filter((q) => !c.done.includes(q.id) && q.value(c) >= q.goal)
+    if (!hit.length) continue
+    next = { ...next, earned: next.earned + hit.reduce((n, q) => n + q.reward, 0), [p]: { ...c, done: [...c.done, ...hit.map((q) => q.id)] } }
+    won.push(...hit.map((q) => ({ name: `Mission ${LABEL[p]} réussie`, reward: q.reward, mon: q.mon })))
   }
   const f = facts(next), fresh = ACHIEVEMENTS.filter((a) => !next.done.includes(a.id) && a.value(f) >= a.goal)
   if (fresh.length) { next = { ...next, done: [...next.done, ...fresh.map((a) => a.id)] }; won.push(...fresh) }

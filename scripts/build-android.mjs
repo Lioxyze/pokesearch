@@ -18,6 +18,11 @@ if (!existsSync('android')) {
   run('npx capacitor-assets generate --android --iconBackgroundColor "#2b2753" --iconBackgroundColorDark "#2b2753" --splashBackgroundColor "#2b2753" --splashBackgroundColorDark "#2b2753"')
 }
 if (existsSync('google-services.json')) copyFileSync('google-services.json', 'android/app/google-services.json')
+// Icône de la barre de notifications : une étoile, en blanc uni comme Android le demande.
+writeFileSync('android/app/src/main/res/drawable/ic_stat_poke.xml', `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:pathData="M12,1l3,8l8,3l-8,3l-3,8l-3,-8l-8,-3l8,-3z"/>
+</vector>
+`)
 run('npx cap sync android')
 writeFileSync('android/local.properties', `sdk.dir=${env.ANDROID_HOME.replaceAll('\\', '/')}\n`)
 

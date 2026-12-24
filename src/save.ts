@@ -1,6 +1,6 @@
 import type { Lang } from './data'
 import { ZONES, badgesOf, type Progress } from './adventure'
-import { emptyDay, rewards, today, type Day } from './achievements'
+import { bump, emptyDay, rewards, type Day } from './achievements'
 
 export interface Mastery { l: number; t: number } // niveau 0 à 5, date du dernier essai
 /** Décisions de l'admin sur un joueur : la version en ligne (gifts/{uid}) fait toujours foi, celle-ci n'est qu'une copie. */
@@ -14,7 +14,7 @@ export interface Gift { coins: number; xp: number; shop: boolean; levels: boolea
 export const emptyGift = (): Gift => ({ coins: 0, xp: 0, shop: false, levels: false, items: [], badges: [], banned: false, resets: 0, keepNick: true, name: '' })
 export interface Save {
   gift: Gift; resets: number
-  done: string[]; day: Day; streak: { n: number; last: string; best: number } // succès, quêtes du jour, jours de suite
+  done: string[]; day: Day; week: Day; month: Day; mystery: string; daily: { n: number; last: string }; streak: { n: number; last: string; best: number } // succès, missions, dernier Pokémon mystère, cadeau de connexion, jours de suite
   ring: string; banner: string; fav: number; show: string[]; friends: string[] // profil et amis
   epoch: number // +1 à chaque remise à zéro : la partie la plus récente remplace alors l'ancienne sur tous les appareils
   owner: string | null // compte Google auquel appartient cette progression
@@ -112,7 +112,7 @@ export const ITEMS: Item[] = [
 const PRICE = new Map(ITEMS.map((i) => [i.id, i.price]))
 
 export const emptySave = (): Save => ({
-  gift: emptyGift(), resets: 0, done: [], day: emptyDay(), streak: { n: 0, last: '', best: 0 }, ring: 'r-aucun', banner: 'b-nuit', fav: 0, show: [], friends: [], epoch: 0, owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
+  gift: emptyGift(), resets: 0, done: [], day: emptyDay(), week: emptyDay(), month: emptyDay(), mystery: '', daily: { n: 0, last: '' }, streak: { n: 0, last: '', best: 0 }, ring: 'r-aucun', banner: 'b-nuit', fav: 0, show: [], friends: [], epoch: 0, owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
   best: {}, mastery: {}, adventure: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', back: 'uni', deco: 'aucune', win: 'aucun', nick: '', lang: 'fr', lookAt: 0,
 })
 
@@ -139,14 +139,18 @@ export function levelOf(xp: number) {
   return { level, into: xp - xpFor(level), need: xpFor(level + 1) - xpFor(level) }
 }
 
+/** Même période : le meilleur compteur de chaque appareil ; sinon la plus récente. */
+function mergeDay(a: Day, b: Day): Day {
+  if (a.d !== b.d) return a.d > b.d ? a : b
+  const m = { ...a, done: [...new Set([...a.done, ...b.done])] }
+  for (const k of ['right', 'clean', 'rounds', 'levels', 'fresh', 'mystery', 'days'] as const) m[k] = Math.max(a[k], b[k])
+  return m
+}
 /** Fusionne deux appareils sans jamais faire reculer la progression. */
 export function merge(a: Save, b: Save): Save {
   if (a.epoch !== b.epoch) {
     return { ...(a.epoch > b.epoch ? a : b), owner: a.owner ?? b.owner }
   }
-  // Même jour : le meilleur compteur de chaque appareil ; sinon le jour le plus récent.
-  const day = a.day.d === b.day.d ? { ...a.day, right: Math.max(a.day.right, b.day.right), clean: Math.max(a.day.clean, b.day.clean), rounds: Math.max(a.day.rounds, b.day.rounds),
-    levels: Math.max(a.day.levels, b.day.levels), fresh: Math.max(a.day.fresh, b.day.fresh), done: [...new Set([...a.day.done, ...b.day.done])] } : a.day.d > b.day.d ? a.day : b.day
   const run = a.streak.last === b.streak.last ? (a.streak.n >= b.streak.n ? a.streak : b.streak) : a.streak.last > b.streak.last ? a.streak : b.streak
   const recent = a.lookAt >= b.lookAt ? a : b
   const best = { ...a.best }
@@ -160,7 +164,8 @@ export function merge(a: Save, b: Save): Save {
     owner: a.owner ?? b.owner, xp: Math.max(a.xp, b.xp), earned: Math.max(a.earned, b.earned),
     owned: [...new Set([...a.owned, ...b.owned])], rounds: Math.max(a.rounds, b.rounds),
     right: Math.max(a.right, b.right), asked: Math.max(a.asked, b.asked), best, mastery, adventure,
-    done: [...new Set([...a.done, ...b.done])], day, streak: { ...run, best: Math.max(a.streak.best, b.streak.best) }, resets: Math.max(a.resets, b.resets),
+    done: [...new Set([...a.done, ...b.done])], day: mergeDay(a.day, b.day), week: mergeDay(a.week, b.week), month: mergeDay(a.month, b.month), mystery: a.mystery > b.mystery ? a.mystery : b.mystery,
+    daily: a.daily.last === b.daily.last ? { ...a.daily, n: Math.max(a.daily.n, b.daily.n) } : a.daily.last > b.daily.last ? a.daily : b.daily, streak: { ...run, best: Math.max(a.streak.best, b.streak.best) }, resets: Math.max(a.resets, b.resets),
     ring: recent.ring, banner: recent.banner, fav: recent.fav, show: recent.show, friends: recent.friends,
     theme: recent.theme, frame: recent.frame, avatar: recent.avatar, back: recent.back, deco: recent.deco, win: recent.win, nick: recent.nick || a.nick || b.nick, lang: recent.lang, lookAt: recent.lookAt,
   }
@@ -185,9 +190,8 @@ export interface Answer { id: number; points: number; clean: boolean }
 export function applyAnswer(s: Save, a: Answer, now = Date.now()): Save {
   const l = s.mastery[a.id]?.l ?? 0
   const next = a.points === 0 ? Math.max(0, l - 2) : a.clean ? Math.min(5, l + 1) : Math.max(1, l)
-  const day = today(s, now)
   return {
-    ...s, day: { ...day, right: day.right + (a.points > 0 ? 1 : 0), clean: day.clean + (a.clean && a.points > 0 ? 1 : 0), fresh: day.fresh + (l === 0 && next > 0 ? 1 : 0) },
+    ...bump(s, { right: a.points > 0 ? 1 : 0, clean: a.clean && a.points > 0 ? 1 : 0, fresh: l === 0 && next > 0 ? 1 : 0 }, now),
     xp: s.xp + Math.round(a.points / 5), earned: s.earned + Math.round(a.points / 20),
     asked: s.asked + 1, right: s.right + (a.points > 0 ? 1 : 0), mastery: { ...s.mastery, [a.id]: { l: next, t: now } },
   }
@@ -198,7 +202,7 @@ const OLD_KEY = 'kileki:save' // premier nom de l’appli : la progression déj�
 /** Complète une sauvegarde plus ancienne, y compris dans ses sous-parties : un champ absent ne doit jamais bloquer l'appli. */
 export function hydrate(raw: Partial<Save> | null): Save {
   const d = emptySave(), s = { ...d, ...raw }
-  return { ...s, gift: { ...d.gift, ...s.gift }, day: { ...d.day, ...s.day }, streak: { ...d.streak, ...s.streak } }
+  return { ...s, gift: { ...d.gift, ...s.gift }, day: { ...d.day, ...s.day }, week: { ...d.week, ...s.week }, month: { ...d.month, ...s.month }, daily: { ...d.daily, ...s.daily }, streak: { ...d.streak, ...s.streak } }
 }
 export function load(): Save {
   try { return hydrate(JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}')) } catch { return emptySave() }

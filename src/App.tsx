@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App as NativeApp } from '@capacitor/app'
-import { SETS, type QuizSet, type Species } from './data'
+import { BY_ID, SETS, type QuizSet, type Species } from './data'
 import { applyAnswer, coins, emptySave, giftNews, levelOf, load, merge, store, xpOf, type Answer, type Save } from './save'
-import { cloudReady, isAdmin, publish, signIn, signOut, sync, watchPlayer, type Player } from './cloud'
-import { hasEvoQuestion, pick } from './quiz'
-import { Quiz, type Mode } from './QuizScreen'
+import { answerDuel, cloudReady, isAdmin, myDuels, publish, sendDuel, signIn, signOut, sync, watchPlayer, type Duel, type Player } from './cloud'
+import { hasEvoQuestion, pick, shuffle } from './quiz'
+import { NameQuestion, Quiz, type Mode } from './QuizScreen'
 import { Notebook, Profile, Shop } from './Pages'
 import { Home, Launcher } from './Home'
 import { Boss } from './AdventureView'
@@ -13,16 +13,19 @@ import { Buddy } from './QuizScreen'
 import { Deco } from './Fx'
 import { Emblem } from './Emblem'
 import { Admin } from './Admin'
-import { Ranking } from './Ranking'
+import { Ranking, type Scope } from './Ranking'
 import { Learn } from './Learn'
-import { Success } from './Success'
-import { finishRound, settle } from './achievements'
+import { Missions } from './Success'
+import { finishRound, settle, type Won as Win } from './achievements'
+import { answerMystery, mysteryGain, mysteryMon, mysteryReady, nextHour } from './mystery'
+import { clearDelivered, onNotifyTap, planNotifications, tapDone } from './notify'
+import { Rush } from './Rush'
 import { Banned, Welcome, NickPrompt } from './Welcome'
 import { bossTeam, isBoss, levelPool, levelStars, zoneOf } from './adventure'
 import { APK_URL, checkUpdate, type UpdateState } from './update'
 
 type Tab = 'home' | 'ranking' | 'admin' | 'success' | 'notebook' | 'shop' | 'profile'
-interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number; level?: number; learn?: boolean }
+interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number; level?: number; learn?: boolean; mystery?: 'app' | 'notif'; duel?: { to: string } | { id: string } }
 const TABS: [Tab, string, string][] = [
   ['home', 'Accueil', 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'],
   ['notebook', 'Carnet', 'M5 8h14v12H5zM7 5h10M9 2h6'],
@@ -44,10 +47,20 @@ export function App() {
   }, [won])
   return <><Deco id={deco} /><Game onDeco={setDeco} onWon={onWon} /><Toast won={won} /></>
 }
-type Won = { name: string; reward: number; mon: number }[]
+type Won = Win[]
 function Toast({ won }: { won: Won }) {
   if (!won.length) return null
   return <div className="toast" role="status"><Buddy id={won[0].mon} /><div><b>{won.length > 1 ? `${won.length} récompenses !` : won[0].name}</b><span>+{won.reduce((n, w) => n + w.reward, 0)} pièces</span></div></div>
+}
+/** Une seule question, avec bonus. */
+function Mystery({ species, save, double, onAnswer, onQuit }: { species: Species; save: Save; double: boolean; onAnswer: (a: Answer) => void; onQuit: () => void }) {
+  const [last, setLast] = useState<Answer>()
+  return (
+    <div className="shell quiz">
+      <header className="top"><button className="ghost small" onClick={onQuit}>Quitter</button><b>{double ? 'Bonus doublé' : 'Pokémon mystère'}</b></header>
+      <main><NameQuestion subject={species} pool={[]} save={save} last={last} answer={(a) => { if (last) return; setLast(a); onAnswer(a) }} next={onQuit} /></main>
+    </div>
+  )
 }
 function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won) => void }) {
   const [save, setSave] = useState(load)
@@ -57,6 +70,10 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
   const [cloudMsg, setCloudMsg] = useState('')
   const saveRef = useRef(save)
   const [setId, setSetId] = useState('g1')
+  const [scope, setScope] = useState<Scope>('all')
+  const [tapped, setTapped] = useState(false)
+  const [duels, setDuels] = useState(0)
+  const duelPoints = useRef(0)
   const [admin, setAdmin] = useState(false)
   const [news, setNews] = useState('')
   const [authKnown, setAuthKnown] = useState(false)
@@ -78,7 +95,7 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
       const remote = await sync(uid, saveRef.current)
       // Une réponse donnée pendant l'envoi est conservée.
       const got = giftNews(saveRef.current.gift, remote.gift)
-      if (got) setNews(got)
+      if (got) setNews(`Cadeau reçu : ${got} !`)
       update((s) => (s.owner === null || s.owner === uid ? { ...merge(s, remote), owner: uid, gift: remote.gift } : remote))
       if (saveRef.current.nick && !remote.gift.banned) await publish(uid, saveRef.current).catch(() => {}) // le classement ne bloque pas la sauvegarde
       setCloudMsg('Progression enregistrée sur ton compte.')
@@ -93,9 +110,21 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
   }, [pushCloud])
 
   useEffect(() => {
-    setAdmin(false)
-    if (player) isAdmin(player.uid).then(setAdmin).catch(() => {})
+    setAdmin(false); setDuels(0)
+    if (!player) return
+    isAdmin(player.uid).then(setAdmin).catch(() => {})
+    myDuels(player.uid).then((l) => setDuels(l.filter((d) => d.to === player.uid && d.b < 0).length)).catch(() => {})
   }, [player])
+
+  // Pokémon mystère : la notification ouvre directement la question, une fois la sauvegarde récupérée.
+  useEffect(() => { void planNotifications().catch(() => {}); return onNotifyTap(() => setTapped(true)) }, [])
+  const inside = !!player && save.owner === player.uid && !!save.nick && !save.gift.banned
+  useEffect(() => {
+    if (!tapped || !inside || round) return
+    setTapped(false); tapDone(); clearDelivered()
+    if (mysteryReady(saveRef.current)) startMystery('notif')
+    else { setTab('home'); setNews(`Pokémon mystère déjà joué. Le prochain arrive à ${nextHour()} h.`) }
+  })
 
   // Succès et quêtes : vérifiés à chaque changement, annoncés quelques secondes.
   useEffect(() => {
@@ -106,7 +135,7 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
   }, [save, update, onWon])
 
   // Envoi groupé, 3 s après le dernier changement.
-  const dirty = `${save.xp}|${save.asked}|${save.owned.length}|${save.lookAt}|${save.rounds}|${save.done.length}|${Object.values(save.adventure).join('')}`
+  const dirty = `${save.xp}|${save.asked}|${save.owned.length}|${save.lookAt}|${save.rounds}|${save.done.length}|${save.earned}|${Object.values(save.adventure).join('')}`
   useEffect(() => {
     if (!player) return
     const t = setTimeout(() => void pushCloud(player.uid), 3000)
@@ -141,7 +170,7 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
     setLaunch(null)
     if (only) { setRound({ set, mode, questions: only, key: Date.now() }); return }
     const pool = mode === 'evo' ? set.pool.filter((s) => hasEvoQuestion(s, set.pool)) : set.pool
-    const questions = pick(pool, count || pool.length, (id) => saveRef.current.mastery[id]?.l ?? 0)
+    const questions = pick(pool, mode === 'rush' ? 100 : count || pool.length, (id) => saveRef.current.mastery[id]?.l ?? 0)
     setRound({ set, mode, questions, key: Date.now() })
   }
 
@@ -149,6 +178,16 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
     const boss = isBoss(n), questions = boss ? bossTeam(zoneOf(n)) : pick(levelPool(n), 99, () => 0)
     setRound({ set: { id: 'adventure', title: '', sub: '', pool: questions }, mode: 'name', questions, key: Date.now(), level: n, learn: learn && !boss })
   }
+  const startMystery = (mystery: 'app' | 'notif') => {
+    const mon = mysteryMon(saveRef.current)
+    setRound({ set: SETS.find((x) => x.id === 'all')!, mode: 'name', questions: [mon], key: Date.now(), mystery })
+  }
+  const startDuel = (questions: Species[], duel: Round['duel']) => { duelPoints.current = 0; setRound({ set: SETS[0], mode: 'name', questions, key: Date.now(), duel }) }
+  const endDuel = (duel: NonNullable<Round['duel']>, ids: number[], score: number) => {
+    const sent = 'to' in duel ? sendDuel(player!.uid, duel.to, ids, score) : answerDuel(duel.id, score).then(() => setDuels((n) => Math.max(0, n - 1)))
+    sent.catch(() => setNews('Pas de réseau : ton score de défi n’a pas pu être envoyé.'))
+  }
+  const showDuels = () => { setRound(null); setScope('duels'); setTab('ranking') }
   const win = (n: number, stars: number) => update((s) => ({ ...finishRound(s, stars > 0), adventure: stars ? { ...s.adventure, [n]: Math.max(s.adventure[n] ?? 0, stars) } : s.adventure }))
   const login = () => { setCloudMsg('Connexion…'); signIn().catch(() => setCloudMsg('La connexion Google n’a pas abouti. Réessaie.')) }
 
@@ -163,6 +202,24 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
     const n = round.level
     return <Quiz key={round.key} set={round.set} mode="name" questions={round.questions} save={save} level={n} onAnswer={(a) => update((s) => applyAnswer(s, a))}
       onDone={(percent) => win(n, levelStars(percent))} onReplay={() => startLevel(n, false)} onLearn={() => startLevel(n, true)} onNext={() => startLevel(n + 1)} onQuit={() => setRound(null)} />
+  }
+  if (round?.mystery) {
+    const from = round.mystery
+    return <Mystery key={round.key} species={round.questions[0]} save={save} double={from === 'notif'} onQuit={() => setRound(null)}
+      onAnswer={(a) => { update((s) => answerMystery(s, a, from === 'notif')); clearDelivered(); if (a.points) onWon([{ name: 'Pokémon mystère trouvé', reward: mysteryGain(a.points, from === 'notif') + Math.round(a.points / 20), mon: a.id }]) }} />
+  }
+  if (round?.duel) {
+    const duel = round.duel, ids = round.questions.map((q) => q.id)
+    let left = false
+    return <Quiz key={round.key} set={round.set} mode="name" duel questions={round.questions} save={save} onReplay={showDuels}
+      onAnswer={(a) => { duelPoints.current += a.points; update((s) => applyAnswer(s, a)) }}
+      onDone={(score) => { duelPoints.current = -1; update((s) => finishRound(s, false)); endDuel(duel, ids, score) }}
+      onQuit={() => { if (left) return; left = true; if ('id' in duel && duelPoints.current > 0) endDuel(duel, ids, Math.round(duelPoints.current / 10)); showDuels() }} />
+  }
+  if (round?.mode === 'rush') {
+    const k = `${round.set.id}:rush`
+    return <Rush key={round.key} questions={round.questions} save={save} best={save.best[k] ?? 0} onQuit={() => setRound(null)} onReplay={() => start(round.set, 'rush', 0)}
+      onAnswer={(a) => update((s) => applyAnswer(s, a))} onDone={(n) => update((s) => ({ ...(n ? finishRound(s, false) : s), best: { ...s.best, [k]: Math.max(s.best[k] ?? 0, n) } }))} />
   }
   if (round) return (
     <Quiz key={round.key} set={round.set} mode={round.mode} questions={round.questions} save={save} onQuit={() => setRound(null)}
@@ -186,12 +243,17 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
       </header>
       <main>
         {updating === 'apk' && <a className="notice" href={APK_URL}>Une nouvelle version de l’appli est disponible. Touche ici pour l’installer.</a>}
-        {news && <button className="notice" onClick={() => setNews('')}>Cadeau reçu : {news} !</button>}
+        {news && <button className="notice" onClick={() => setNews('')}>{news}</button>}
+        {duels > 0 && tab === 'home' && <button className="notice" onClick={() => { setScope('duels'); setTab('ranking') }}>{duels > 1 ? `${duels} défis t’attendent !` : 'Un joueur te défie !'}</button>}
         {tab === 'admin' && admin && player && <Admin player={player} onSent={(uid) => { if (uid === player.uid) void pushCloud(uid) }} />}
         {tab === 'home' && <Home save={save} update={update} setId={setId} onSet={(id) => { setSetId(id); setLaunch('name') }} onMode={setLaunch}
-          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} onLevel={(n) => startLevel(n)} onRanking={() => setTab('ranking')} onSuccess={() => setTab('success')} />}
-        {tab === 'success' && <Success save={save} update={update} />}
-        {tab === 'ranking' && <Ranking save={save} update={update} player={player} cloudReady={cloudReady} message={cloudMsg} onSignIn={login} />}
+          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} onLevel={(n) => startLevel(n)} onRanking={() => setTab('ranking')} onSuccess={() => setTab('success')} onMystery={() => startMystery('app')} onWon={onWon} />}
+        {tab === 'success' && <Missions save={save} update={update} onWon={onWon} />}
+        {tab === 'ranking' && <Ranking save={save} update={update} player={player} cloudReady={cloudReady} message={cloudMsg} onSignIn={login} scope={scope} setScope={setScope}
+          onDuel={(to) => startDuel(shuffle(SETS[0].pool).slice(0, 10), { to })} onPlayDuel={(d: Duel) => {
+            const list = d.ids.map((id) => BY_ID.get(id)).filter((s) => s !== undefined)
+            if (list.length) startDuel(list, { id: d.id })
+          }} />}
         {tab === 'notebook' && <Notebook save={save} update={update} />}
         {tab === 'shop' && <Shop save={save} update={update} />}
         {tab === 'profile' && (

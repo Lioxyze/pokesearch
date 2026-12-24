@@ -8,7 +8,13 @@
 - **Aventure :** 14 zones de 10 niveaux, des Pokémon connus aux moins connus, chacun une seule fois. Découverte des 8 ou 9 cartes, puis quiz. 50 % pour passer ; étoiles à 50, 75 et 95 %.
 - **Arène (niveau 10) :** 6 Pokémon de la zone, le champion en dernier. 5 cœurs ; une erreur ou une lettre coûte un cœur, une faute de frappe non. Un nom entièrement montré ne met pas K.O. : le Pokémon revient à la fin.
 - **Succès :** 71, avec un gain de pièces unique. Seul ce que le joueur gagne lui-même compte, jamais un cadeau de l'admin.
-- **Quêtes du jour :** trois, les mêmes pour tous, d'après la date du téléphone. **Série :** jours de suite avec au moins un quiz fini.
+- **Pokémon mystère :** un à 9 h, 14 h et 19 h (toutes les 5 heures, jamais la nuit). Bonus de 40 pièces et 80 XP en plus des gains normaux, doublé en venant de la notification. Choisi parmi les 151 premiers et ceux déjà rencontrés.
+- **Missions :** trois par jour, par semaine (lundi) et par mois, les mêmes pour tous, d'après la date du téléphone. Gains versés tout seuls.
+- **Cadeau de connexion :** à récupérer chaque jour, 7 cases (20 à 200 pièces). Un jour manqué ne fait rien perdre.
+- **À revoir :** révision espacée. Un nom revient après 0, 1, 2, 4, 7 ou 21 jours selon sa maîtrise.
+- **Silhouettes :** quiz des noms, image noire. **60 secondes :** le plus de noms possible, moitié des lettres données.
+- **Défis :** 10 noms parmi les 151 premiers, les mêmes pour deux joueurs, chacun à son heure. Quitter un défi reçu en cours envoie le score du moment.
+- **Série :** jours de suite avec au moins un quiz fini.
 - **Profil :** ornement et bannière (boutique), Pokémon préféré (depuis sa carte), trois succès affichés.
 - **Amis :** recherche par pseudo, ajout sans demande ni notification (50 au plus) ; c'est une liste personnelle, l'autre joueur n'est pas prévenu.
 - **Admin (propriétaire seul) :** donner ou reprendre pièces, XP, objets, badges, boutique ou niveaux entiers ; bannir, remettre à zéro, supprimer un compte.
@@ -30,15 +36,16 @@ L'ordre des Pokémon « connus » est un choix fait à la main (listes `STARS` e
 | essai | Style très coloré, jamais publié | « Mieux », mais pas dans le thème |
 | 1.2 | Style nuit, petits Pokémon, mises à jour automatiques | « J'aime beaucoup », logo apprécié, smileys à enlever |
 | 1.3 | Aventure, découverte, badges, classement, pseudos, anti-triche, boutique agrandie | Bien reçu, « pas trop mal » |
-| 1.3, mise à jour du 24/12/2026 | Admin, succès, quêtes, amis, profils, logo cliquable vers l'accueil | Pas encore donné |
+| 1.3, mise à jour du 24/12/2026 | Admin, succès, quêtes, amis, profils, logo cliquable vers l'accueil | Veut la suite |
+| 1.4 | Pokémon mystère et notifications, missions, cadeau de connexion, révision, silhouettes, 60 secondes, défis | Pas encore donné |
 
 ## Idées et demandes
-1. **Combats entre amis** (demandé, les amis sont faits) : même série de noms pour deux joueurs, le meilleur gagne. Possible gratuitement si chacun joue de son côté.
+1. Combats en direct entre amis : les défis à distance sont faits ; le direct demanderait plus.
 2. **Clans** (demandé) : après les amis.
 3. **Chat** (demandé) : prévoir blocage, signalement et filtre avant tout, car des enfants peuvent jouer. Messages tout prêts ou réservés aux amis, c'est plus sûr.
 4. Encore plus d'objets en boutique (demandé) : ajouter à `ITEMS`, puis le dessin dans `Emblem.tsx`, `Fx.tsx` ou `style.css`.
 5. Choix du logo.
-6. Idées proposées, pas encore choisies : quiz au cri du Pokémon, « Qui est ce Pokémon ? » en silhouette, contre-la-montre, rappel quotidien des noms bientôt oubliés, événements de l'admin (pièces doublées un week-end).
+6. Idées proposées, pas encore choisies : quiz au cri du Pokémon, événements de l'admin (pièces doublées un week-end).
 
 ## Play Store (étudié le 24/12/2026)
 - Compte développeur : 25 $ une seule fois, 18 ans, pièce d'identité. Compte personnel récent : test fermé avec 12 personnes pendant 14 jours avant publication.

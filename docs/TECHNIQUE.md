@@ -14,7 +14,9 @@ Vite, React, TypeScript, Vitest. Capacitor 8 pour Android (Capacitor 9 demandait
 | `src/Learn.tsx` | Découverte des cartes avant un niveau |
 | `src/Pages.tsx` | Carnet, fiche d'un Pokémon, boutique, profil |
 | `src/Ranking.tsx` | Classement, recherche, amis et choix du pseudo |
-| `src/achievements.ts`, `src/Success.tsx` | Succès, quêtes du jour, série : règles pures, puis écrans |
+| `src/achievements.ts`, `src/Success.tsx` | Succès, missions, cadeau de connexion, série : règles pures, puis écrans |
+| `src/mystery.ts`, `src/notify.ts` | Pokémon mystère : créneaux et gains, puis notifications du téléphone |
+| `src/Rush.tsx`, `src/Duels.tsx` | 60 secondes, liste des défis |
 | `src/PlayerCard.tsx` | Fiche publique d'un joueur, avatar et ornements |
 | `src/Admin.tsx` | Page du propriétaire |
 | `src/Welcome.tsx` | Écrans obligatoires : Google, puis pseudo |
@@ -47,6 +49,7 @@ Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seuleme
 | `players/{uid}` | pseudo, avatar, appris, réussite, badges, date | lecture pour les connectés, écriture par soi |
 | `nicks/{pseudo en minuscules}` | `uid` du détenteur | un seul pseudo par joueur |
 | `gifts/{uid}` | cadeaux, bannissement, ordre de remise à zéro | lu par le joueur concerné, écrit par l'admin |
+| `duels/{id}` | joueurs, 10 numéros, scores `a` et `b` (-1 = pas joué) | lus par les deux joueurs, chacun écrit son score une fois |
 | `admins/{uid}` | présence = admin | créé seulement à la main dans la console Firebase |
 
 - `publishTo` réserve le pseudo et met à jour la fiche dans une même transaction ; les règles contrôlent les deux ensemble.
@@ -62,7 +65,12 @@ Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seuleme
 ## Anti-triche
 - Appli : collage bloqué, saisie simulée refusée, réponse trop rapide ignorée (`isHuman`).
 - Base : 5 Pokémon appris puis 1 toutes les 8 s, 1 badge puis 1 toutes les 5 min ; 150 appris et 2 badges au plus à l'inscription. `humanPace` (dans `cloud.ts`) applique les mêmes limites : **modifier les deux ensemble**.
-- Limites connues : une IA qui tape à vitesse humaine passe, et un joueur technique peut modifier sa propre sauvegarde. Seul un serveur l'empêcherait.
+- Limites connues : l'heure du téléphone peut être changée pour avancer missions, mystère et cadeau ; fermer l'appli de force permet de rejouer un défi ; une IA qui tape à vitesse humaine passe, et un joueur technique peut modifier sa propre sauvegarde. Seul un serveur l'empêcherait.
+
+## Notifications
+- Programmées sur le téléphone (`@capacitor/local-notifications`), dix jours d'avance, refaites à chaque ouverture. Aucun serveur : rien sur le site, et impossible de prévenir d'un défi reçu ou d'un cadeau.
+- `isExactNotification: false` est voulu : sinon Android ouvre ses réglages à chaque lancement.
+- L'appui est gardé dix minutes dans `localStorage` (`pokesearch:tap`), car une mise à jour peut recharger l'appli.
 
 ## Mises à jour
 1. Push sur `main` : `.github/workflows/publier.yml` teste, construit, crée `app-N.zip` et `update.json` (`build`, `native`, `file`, `sha256`), puis publie le site.

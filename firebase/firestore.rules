@@ -70,5 +70,20 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isAdmin() && gift(request.resource.data);
     }
+
+    // Défis : visibles par les deux joueurs ; chacun n'écrit que son propre score, une seule fois.
+    match /duels/{id} {
+      function score(v) { return v is int && v >= 0 && v <= 100; }
+      allow read, delete: if isMe(resource.data.from);
+      allow read, delete: if isMe(resource.data.to);
+      allow read, delete: if isAdmin();
+      allow create: if isMe(request.resource.data.from) && notBanned(request.auth.uid)
+        && request.resource.data.keys().hasOnly(['from', 'to', 'ids', 'a', 'b', 'at'])
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid && exists(playerPath(request.resource.data.to))
+        && request.resource.data.ids is list && request.resource.data.ids.size() == 10
+        && score(request.resource.data.a) && request.resource.data.b == -1 && request.resource.data.at == request.time;
+      allow update: if isMe(resource.data.to) && notBanned(request.auth.uid) && resource.data.b == -1 && score(request.resource.data.b)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['b']);
+    }
   }
 }

@@ -130,7 +130,8 @@ export async function banTo(fs: Fs, db: Db, uid: string, g: Gift) {
 }
 /** Efface tout ce que la base sait du joueur ; il ne reste que l'ordre de repartir de zéro sur ses appareils. */
 export async function eraseTo(fs: Fs, db: Db, uid: string, name: string, resets: number) {
-  const w = fs.writeBatch(db)
+  const duels = await duelsOf(fs, db, uid), w = fs.writeBatch(db)
+  for (const d of duels) w.delete(fs.doc(db, 'duels', d.id))
   w.delete(fs.doc(db, 'saves', uid)); w.delete(fs.doc(db, 'players', uid))
   if (name) w.delete(fs.doc(db, 'nicks', name.toLowerCase()))
   w.set(fs.doc(db, 'gifts', uid), { ...emptyGift(), resets: resets + 1, keepNick: false })
@@ -160,3 +161,17 @@ export async function playersByUid(uids: string[]): Promise<Rank[]> {
   const docs = await Promise.all(uids.slice(0, 50).map((u) => fs.getDoc(fs.doc(db, 'players', u))))
   return docs.filter((d) => d.exists()).map((d) => ({ uid: d.id, ...(d.data() as PublicStats) }))
 }
+
+/** Défi : la même série de 10 noms pour deux joueurs, chacun à son heure. `b` vaut -1 tant que l'autre n'a pas joué. */
+export interface Duel { id: string; from: string; to: string; ids: number[]; a: number; b: number }
+async function duelsOf(fs: Fs, db: Db, uid: string): Promise<Duel[]> {
+  const all = await Promise.all(['from', 'to'].map((side) => fs.getDocs(fs.query(fs.collection(db, 'duels'), fs.where(side, '==', uid), fs.limit(100)))))
+  return all.flatMap((s) => s.docs).sort((x, y) => (y.data().at?.toMillis() ?? 0) - (x.data().at?.toMillis() ?? 0)).map((d) => ({ id: d.id, ...(d.data() as Omit<Duel, 'id'>) }))
+}
+export async function myDuels(uid: string) { const { fs, db } = await cloud(); return duelsOf(fs, db, uid) }
+export async function sendDuelTo(fs: Fs, db: Db, uid: string, to: string, ids: number[], a: number) {
+  await fs.addDoc(fs.collection(db, 'duels'), { from: uid, to, ids, a, b: -1, at: fs.serverTimestamp() })
+}
+export async function sendDuel(uid: string, to: string, ids: number[], a: number) { const { fs, db } = await cloud(); await sendDuelTo(fs, db, uid, to, ids, a) }
+export async function answerDuel(id: string, b: number) { const { fs, db } = await cloud(); await fs.updateDoc(fs.doc(db, 'duels', id), { b }) }
+export async function dropDuel(id: string) { const { fs, db } = await cloud(); await fs.deleteDoc(fs.doc(db, 'duels', id)) }

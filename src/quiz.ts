@@ -83,6 +83,11 @@ export function evoQuestion(subject: Species, pool: Species[], rng: Rng = Math.r
 }
 
 /** Tirage sans doublon : moins un Pokémon est maîtrisé (0 à 5), plus il a de chances de sortir. */
+/** Révision espacée : plus un nom est maîtrisé, plus il revient tard (en jours, par niveau 0 à 5). */
+const REST = [0, 1, 2, 4, 7, 21]
+export function dueNames(mastery: Record<string, { l: number; t: number }>, now = Date.now()): number[] {
+  return Object.entries(mastery).map(([id, m]) => [Number(id), (now - m.t) / 864e5 - REST[m.l]] as const).filter(([, late]) => late >= 0).sort((a, b) => b[1] - a[1]).map(([id]) => id)
+}
 export function pick(pool: Species[], count: number, mastery: (id: number) => number, rng: Rng = Math.random): Species[] {
   return pool
     .map((s) => ({ s, key: Math.pow(rng(), 1 / (6 - mastery(s.id))) }))

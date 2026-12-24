@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { initializeApp } from 'firebase/app'
 import * as fs from 'firebase/firestore/lite'
 const jdk = `.tools/jre25/${readdirSync('.tools/jre25').find((d) => d.startsWith('jdk-25'))}/bin/java`
-const emu = spawn(jdk, ['-jar', '.tools/emul/fs.jar', '--host', '127.0.0.1', '--port', '8089', '--rules', 'firebase/firestore.rules'])
+const emu = spawn(jdk, ['-Duser.language=en', '-jar', '.tools/emul/fs.jar', '--host', '127.0.0.1', '--port', '8089', '--rules', 'firebase/firestore.rules'])
 let log = ''; emu.stdout.on('data', (d) => (log += d)); emu.stderr.on('data', (d) => (log += d))
 const as = (uid) => { const db = fs.getFirestore(initializeApp({ projectId: 'demo-pokesearch', apiKey: 'x' }, uid ?? 'anon' + Math.random())); fs.connectFirestoreEmulator(db, '127.0.0.1', 8089, uid ? { mockUserToken: uid === 'owner' ? 'owner' : { sub: uid } } : {}); return db }
 let bad = 0
@@ -16,7 +16,7 @@ try {
   // On teste le vrai code de l'appli, assemblé pour Node.
   await build({ configFile: false, logLevel: 'error', build: { ssr: true, outDir: '.tools/rules-build', emptyOutDir: true, rollupOptions: { input: { cloud: 'src/cloud.ts', save: 'src/save.ts' }, output: { entryFileNames: '[name].mjs' } } } })
   const load = (n) => import(pathToFileURL('.tools/rules-build/' + n + '.mjs').href)
-  const { publishTo, syncTo, banTo, eraseTo } = await load('cloud'), { emptySave, emptyGift } = await load('save')
+  const { publishTo, syncTo, banTo, eraseTo, sendDuelTo } = await load('cloud'), { emptySave, emptyGift } = await load('save')
   const S = (nick, known = 0) => ({ ...emptySave(), nick, mastery: Object.fromEntries(Array.from({ length: known }, (_, i) => [i + 1, { l: 4, t: 1 }])) })
   const a = as('alice'), b = as('bob'), anon = as(null), admin = as('owner')
   const P = (db, uid) => fs.doc(db, 'players', uid), N = (db, n) => fs.doc(db, 'nicks', n), row = (o) => ({ name: 'Lioxys', avatar: 'p-25', known: 0, rate: 0, badges: 0, updated: fs.serverTimestamp(), ...o })
@@ -73,7 +73,22 @@ try {
   await t('l’appli d’alice voit le bannissement', 'ok', async () => { if (!(await syncTo(fs, a, 'alice', S('LioNew'))).gift.banned) throw Error() })
   await t('chef liste les bannis', 'ok', async () => { const s = await fs.getDocs(fs.query(fs.collection(chef, 'gifts'), fs.where('banned', '==', true), fs.limit(200))); if (s.docs[0]?.data().name !== 'LioNew') throw Error() })
   await t('alice débannie revient', 'ok', async () => { await fs.setDoc(G(chef, 'alice'), { ...g, resets: 1 }); await publishTo(fs, a, 'alice', S('LioNew')) })
-  await t('chef supprime alice', 'ok', async () => { await eraseTo(fs, chef, 'alice', 'LioNew', 1); if (await has('players', 'alice') || await has('saves', 'alice') || await has('nicks', 'lionew')) throw Error(); const s = await syncTo(fs, a, 'alice', { ...S('LioNew', 300), owner: 'alice', xp: 999, epoch: 1, resets: 1 }); if (s.xp || s.nick) throw Error() })
+  // Défis
+  const ten = Array.from({ length: 10 }, (_, i) => i + 1), D = (db, id) => fs.doc(db, 'duels', id), carl = as('carl')
+  await t('alice défie bob', 'ok', () => sendDuelTo(fs, a, 'alice', 'bob', ten, 80))
+  const duel = (await fs.getDocs(fs.collection(admin, 'duels'))).docs[0].id
+  await t('alice défie un inconnu', 'refus', () => sendDuelTo(fs, a, 'alice', 'personne', ten, 80))
+  await t('alice se défie', 'refus', () => sendDuelTo(fs, a, 'alice', 'alice', ten, 80))
+  await t('alice triche : 101 points', 'refus', () => sendDuelTo(fs, a, 'alice', 'bob', ten, 101))
+  await t('carl défie au nom d’alice', 'refus', () => sendDuelTo(fs, carl, 'alice', 'bob', ten, 1))
+  await t('carl lit le défi', 'refus', () => fs.getDoc(D(carl, duel)))
+  await t('carl liste les défis de bob', 'refus', () => fs.getDocs(fs.query(fs.collection(carl, 'duels'), fs.where('to', '==', 'bob'))))
+  await t('bob voit son défi', 'ok', async () => { const s = await fs.getDocs(fs.query(fs.collection(b, 'duels'), fs.where('to', '==', 'bob'), fs.limit(100))); if (s.size !== 1) throw Error() })
+  await t('alice joue pour bob', 'refus', () => fs.updateDoc(D(a, duel), { b: 0 }))
+  await t('bob change le score d’alice', 'refus', () => fs.updateDoc(D(b, duel), { a: 0, b: 50 }))
+  await t('bob joue', 'ok', () => fs.updateDoc(D(b, duel), { b: 90 }))
+  await t('bob rejoue', 'refus', () => fs.updateDoc(D(b, duel), { b: 100 }))
+  await t('chef supprime alice', 'ok', async () => { await eraseTo(fs, chef, 'alice', 'LioNew', 1); if (await has('players', 'alice') || await has('saves', 'alice') || await has('nicks', 'lionew') || await has('duels', duel)) throw Error(); const s = await syncTo(fs, a, 'alice', { ...S('LioNew', 300), owner: 'alice', xp: 999, epoch: 1, resets: 1 }); if (s.xp || s.nick) throw Error() })
   await t('bob supprime alice', 'refus', () => eraseTo(fs, b, 'alice', '', 1))
 } finally { emu.kill() }
 if (bad) console.log(log.slice(-1500))

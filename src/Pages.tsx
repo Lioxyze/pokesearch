@@ -5,9 +5,9 @@ import { coins, ITEMS, levelOf, myBadges, owns, publicStats, xpOf, type Item, ty
 import type { Player } from './cloud'
 import { BUILD } from './update'
 import { ZONES } from './adventure'
-import { ACHIEVEMENTS } from './achievements'
 import { Avatar, PlayerCard } from './PlayerCard'
 import { NickForm } from './Ranking'
+import { canNotify, notifyChoice, setNotify } from './notify'
 import { Badge, Emblem } from './Emblem'
 import { FxIcon } from './Fx'
 import { Buddy, Card, Pic, typeColor } from './QuizScreen'
@@ -106,12 +106,14 @@ interface ProfileProps { save: Save; update: Update; player: Player | null; clou
 export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, onSignOut, onRanking, onSuccess, onShop, onAdmin }: ProfileProps) {
   const l = levelOf(xpOf(save))
   const badges = myBadges(save)
+  const [notif, setNotif] = useState(notifyChoice() === 'on')
+  const [refused, setRefused] = useState(false)
   return (
     <>
       <PlayerCard who={{ ...publicStats(save), name: save.nick || player?.name || 'Joueur invité' }} />
       <i className="bar thick"><i style={{ width: `${(100 * l.into) / l.need}%` }} /></i>
       <p className="soft">{l.into} / {l.need} XP</p>
-      <div className="pair"><button className="ghost" onClick={onShop}>Personnaliser</button><button className="ghost" onClick={onSuccess}>Succès {save.done.length} / {ACHIEVEMENTS.length}</button></div>
+      <div className="pair"><button className="ghost" onClick={onShop}>Personnaliser</button><button className="ghost" onClick={onSuccess}>Missions et succès</button></div>
       {!save.fav && <p className="soft">Choisis ton Pokémon préféré en ouvrant sa carte dans le carnet.</p>}
       {onAdmin && <button className="primary" onClick={onAdmin}>Admin</button>}
       <button className="ghost" onClick={onRanking}>Classement et amis</button>
@@ -124,6 +126,8 @@ export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, 
           <button className="primary" disabled={!cloudReady} onClick={onSignIn}>Continuer avec Google</button>
           {!cloudReady && <p className="msg">La connexion Google arrive bientôt. En attendant, tout est enregistré sur cet appareil.</p>}</>}
       <p className="msg" role="status">{cloudMsg}</p>
+      {canNotify && <><h2>Notifications</h2><label className="toggle"><input type="checkbox" checked={notif} onChange={(e) => { const on = e.target.checked; setNotif(on); void setNotify(on).then((ok) => { setNotif(ok); setRefused(on && !ok) }).catch(() => setNotif(false)) }} />Pokémon mystère (9 h, 14 h, 19 h)</label>
+        {refused && <p className="soft">Ton téléphone bloque les notifications de PokéSearch : autorise-les dans ses réglages.</p>}</>}
       <h2>Langue des noms</h2>
       <div className="seg">{(['fr', 'en'] as const).map((x) => <button key={x} aria-pressed={save.lang === x} onClick={() => update((s) => ({ ...s, lang: x, lookAt: Date.now() }))}>{x === 'fr' ? 'Français' : 'Anglais'}</button>)}</div>
       <p className="legal">PokéSearch est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI. Version {BUILD}.</p>

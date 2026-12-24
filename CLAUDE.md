@@ -41,12 +41,12 @@ npm run build        site dans dist/
 npm run android      APK signée dans release/ (Windows)
 ```
 
-## État au 24/12/2026 (version 1.3.0)
-Fait : quiz des noms et des évolutions, aventure (140 niveaux, 14 arènes et badges), découverte des cartes, carnet, boutique, succès, quêtes du jour, amis, profils personnalisés, page admin du propriétaire, connexion Google et pseudo unique obligatoires, sauvegarde en ligne, classement, anti-triche, mises à jour automatiques.
+## État au 24/12/2026 (version 1.4.0)
+Fait : quiz des noms et des évolutions, aventure (140 niveaux, 14 arènes et badges), découverte des cartes, carnet, boutique, Pokémon mystère avec notification, missions du jour, de la semaine et du mois, cadeau de connexion, révision espacée, silhouettes, 60 secondes, défis entre joueurs, succès, amis, profils personnalisés, page admin du propriétaire, connexion Google et pseudo unique obligatoires, sauvegarde en ligne, classement, anti-triche, mises à jour automatiques.
 
 Vérifié : tests du jeu et des règles, parties complètes au format mobile, connexion Google et sauvegarde dans un navigateur.
 
-**Jamais vérifié sur un vrai téléphone :** lancement de l'APK, connexion Google native, mise à jour automatique. À demander au propriétaire en premier.
+**Jamais vérifié sur un vrai téléphone :** lancement de l'APK, connexion Google native, mise à jour automatique, notifications. À demander au propriétaire en premier.
 **Jamais vérifié en ligne :** un cadeau, un bannissement ou une suppression sur un vrai joueur (testés dans l'émulateur et avec de faux joueurs).
 
-Demandé, pas commencé : chat, clans, combats entre joueurs, choix d'un éventuel nouveau logo. Play Store : étudié, déconseillé avec des noms et images Pokémon. Détails dans [PRODUIT](docs/PRODUIT.md).
+Demandé, pas commencé : chat, clans, choix d'un éventuel nouveau logo. Play Store : étudié, déconseillé avec des noms et images Pokémon. Détails dans [PRODUIT](docs/PRODUIT.md).

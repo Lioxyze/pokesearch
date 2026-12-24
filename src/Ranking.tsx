@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { NickTaken, playersByUid, publish, ranking, searchPlayers, type Player, type Rank, type RankKey } from './cloud'
+import { NickTaken, playersByUid, publish, ranking, searchPlayers, type Duel, type Player, type Rank, type RankKey } from './cloud'
 import { cleanNick, type Save } from './save'
+import { Duels } from './Duels'
 import { Emblem } from './Emblem'
 import { PlayerSheet } from './PlayerCard'
 import { Buddy } from './QuizScreen'
@@ -10,16 +11,17 @@ const KEYS: [RankKey, string, (r: Rank) => string][] = [
 ]
 const MAX_FRIENDS = 50
 interface Props { save: Save; update: (fn: (s: Save) => Save) => void; player: Player | null; cloudReady: boolean; message: string; onSignIn: () => void }
-export function Ranking({ save, update, player, cloudReady, message, onSignIn }: Props) {
+export type Scope = 'all' | 'friends' | 'duels'
+interface RankingProps extends Props { scope: Scope; setScope: (s: Scope) => void; onDuel: (uid: string) => void; onPlayDuel: (d: Duel) => void }
+export function Ranking({ save, update, player, cloudReady, message, onSignIn, scope, setScope, onDuel, onPlayDuel }: RankingProps) {
   const [key, setKey] = useState<RankKey>('known')
-  const [scope, setScope] = useState<'all' | 'friends'>('all')
   const [rows, setRows] = useState<Rank[] | 'load' | 'error'>('load')
   const [turn, setTurn] = useState(0)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<Rank | null>(null)
   const search = q.length >= 3, friends = save.friends.join()
   useEffect(() => {
-    if (!player) return
+    if (!player || (scope === 'duels' && !search)) return
     let live = true
     setRows('load')
     // On attend la fin de la frappe avant de chercher.
@@ -35,24 +37,25 @@ export function Ranking({ save, update, player, cloudReady, message, onSignIn }:
   const toggle = (uid: string) => update((s) => ({ ...s, lookAt: Date.now(), friends: s.friends.includes(uid) ? s.friends.filter((x) => x !== uid) : [...s.friends, uid].slice(0, MAX_FRIENDS) }))
   return (
     <>
-      <div className="banner"><div><h1>Classement</h1><p>{scope === 'friends' ? 'Mes amis' : 'Tous les joueurs'}</p></div><Buddy id={6} /></div>
+      <div className="banner"><div><h1>Classement</h1><p>{scope === 'friends' ? 'Mes amis' : scope === 'duels' ? 'Mes défis' : 'Tous les joueurs'}</p></div><Buddy id={6} /></div>
       {!player ? <>
         <p className="soft">Connecte-toi pour voir le classement et y entrer.</p>
         <button className="primary" disabled={!cloudReady} onClick={onSignIn}>Continuer avec Google</button><p className="msg" role="status">{message}</p>
       </> : <>
         <input type="search" value={q} onChange={(e) => setQ(cleanNick(e.target.value))} placeholder="Chercher un pseudo" aria-label="Chercher un pseudo" autoComplete="off" autoCapitalize="off" spellCheck={false} />
         {!search && <>
-          <div className="seg" role="group" aria-label="Joueurs affichés"><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Tous</button><button aria-pressed={scope === 'friends'} onClick={() => setScope('friends')}>Amis</button></div>
-          <div className="seg keys" role="group" aria-label="Trier par">{KEYS.map(([k, label]) => <button key={k} aria-pressed={key === k} onClick={() => setKey(k)}>{label}</button>)}</div>
-          {key === 'rate' && <p className="soft">À partir de 50 réponses.</p>}
+          <div className="seg" role="group" aria-label="Joueurs affichés"><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Tous</button><button aria-pressed={scope === 'friends'} onClick={() => setScope('friends')}>Amis</button><button aria-pressed={scope === 'duels'} onClick={() => setScope('duels')}>Défis</button></div>
+          {scope !== 'duels' && <div className="seg keys" role="group" aria-label="Trier par">{KEYS.map(([k, label]) => <button key={k} aria-pressed={key === k} onClick={() => setKey(k)}>{label}</button>)}</div>}
+          {scope !== 'duels' && key === 'rate' && <p className="soft">À partir de 50 réponses.</p>}
           {scope === 'friends' && !save.friends.length && <p className="soft">Cherche le pseudo d’un pote, ouvre son profil et ajoute-le.</p>}
         </>}
-        {rows === 'load' ? <p className="soft">Chargement…</p> : rows === 'error' ? <button className="ghost" onClick={() => setTurn(turn + 1)}>Classement indisponible, réessayer</button>
+        {scope === 'duels' && !search ? <Duels uid={player.uid} onPlay={onPlayDuel} /> : rows === 'load' ? <p className="soft">Chargement…</p> : rows === 'error' ? <button className="ghost" onClick={() => setTurn(turn + 1)}>Classement indisponible, réessayer</button>
           : !rows.length ? <p className="soft">{search ? 'Aucun joueur avec ce pseudo.' : 'Personne pour l’instant. Sois le premier !'}</p>
           : <ol className={search ? 'ranks open plain' : 'ranks open'}>{rows.map((r, i) => <li key={r.uid} className={r.uid === player.uid ? 'mine' : ''}><button onClick={() => setOpen(r)}>{!search && <b>{i + 1}</b>}<span className="ava"><Emblem id={r.avatar} /></span><strong>{r.name}</strong><span>{show(r)}</span></button></li>)}</ol>}
       </>}
       {open && <PlayerSheet who={open} onClose={() => setOpen(null)}>
-        {open.uid !== player?.uid && <button className={isFriend ? 'ghost' : 'primary'} disabled={!isFriend && save.friends.length >= MAX_FRIENDS} onClick={() => toggle(open.uid)}>{isFriend ? 'Retirer de mes amis' : 'Ajouter en ami'}</button>}
+        {open.uid !== player?.uid && <button className="primary" onClick={() => onDuel(open.uid)}>Défier sur 10 noms</button>}
+        {open.uid !== player?.uid && <button className="ghost" disabled={!isFriend && save.friends.length >= MAX_FRIENDS} onClick={() => toggle(open.uid)}>{isFriend ? 'Retirer de mes amis' : 'Ajouter en ami'}</button>}
       </PlayerSheet>}
     </>
   )

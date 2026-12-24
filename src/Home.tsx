@@ -3,7 +3,11 @@ import { BY_ID, SETS, TYPES, artUrl, type QuizSet, type Species } from './data'
 import type { Save } from './save'
 import { Buddy, Card, Pic, type Mode } from './QuizScreen'
 import { Sheet } from './Pages'
-import { Quests } from './Success'
+import { Daily, Quests } from './Success'
+import { canClaim, type Won } from './achievements'
+import { mysteryMon, mysteryReady, nextHour } from './mystery'
+import { canNotify, notifyChoice, setNotify } from './notify'
+import { dueNames } from './quiz'
 import { AdventureMap } from './AdventureView'
 
 // Trois vedettes et une couleur par affiche
@@ -16,8 +20,8 @@ const SHORT: Record<string, string> = { g1: 'Kanto', g2: 'Johto', g3: 'Hoenn', g
 const level = (save: Save, id: number) => save.mastery[id]?.l ?? 0
 const known = (save: Save, s: QuizSet) => s.pool.filter((p) => level(save, p.id) >= 4).length
 
-interface HomeProps { save: Save; update: (fn: (s: Save) => Save) => void; setId: string; onSet: (id: string) => void; onMode: (m: Mode) => void; onReview: (list: Species[]) => void; onNotebook: () => void; onLevel: (n: number) => void; onRanking: () => void; onSuccess: () => void }
-export function Home({ save, update, setId, onSet, onMode, onReview, onNotebook, onLevel, onRanking, onSuccess }: HomeProps) {
+interface HomeProps { save: Save; update: (fn: (s: Save) => Save) => void; setId: string; onSet: (id: string) => void; onMode: (m: Mode) => void; onReview: (list: Species[]) => void; onNotebook: () => void; onLevel: (n: number) => void; onRanking: () => void; onSuccess: () => void; onMystery: () => void; onWon: (w: Won[]) => void }
+export function Home({ save, update, setId, onSet, onMode, onReview, onNotebook, onLevel, onRanking, onSuccess, onMystery, onWon }: HomeProps) {
   const set = SETS.find((s) => s.id === setId)!
   const row = useRef<HTMLDivElement>(null)
   const [center, setCenter] = useState(0)
@@ -39,9 +43,13 @@ export function Home({ save, update, setId, onSet, onMode, onReview, onNotebook,
     setCenter(d.indexOf(Math.min(...d)))
   }
   const star = cards[center]
-  const missed = Object.entries(save.mastery).filter(([, m]) => m.l < 2).sort((a, b) => b[1].t - a[1].t).slice(0, 20).map(([id]) => BY_ID.get(Number(id))!)
+  const due = dueNames(save.mastery), ready = mysteryReady(save)
+  const [ask, setAsk] = useState(canNotify && notifyChoice() === null)
   return (
     <>
+      {canClaim(save) && <Daily save={save} update={update} onWon={onWon} />}
+      <button className="banner mystery" disabled={!ready} onClick={onMystery}><span><b>Pokémon mystère</b>{ready ? 'Devine-le : jusqu’à 45 pièces' : `Le prochain arrive à ${nextHour()} h`}</span><span className={ready ? 'who-is' : 'who-is off'}><Buddy id={mysteryMon(save).id} /></span></button>
+      {ask && <div className="confirm"><b>Te prévenir quand il arrive ?</b><p>Une notification à 9 h, 14 h et 19 h. En passant par elle, le bonus est doublé.</p><div className="pair"><button className="ghost" onClick={() => { void setNotify(false); setAsk(false) }}>Non merci</button><button className="primary" onClick={() => { void setNotify(true).catch(() => {}); setAsk(false) }}>Oui</button></div></div>}
       <div className="glow" style={{ background: `radial-gradient(closest-side, ${TYPES[star.types[0]][1]}, transparent)` }} />
       <section className="score"><p>{set.title}</p><h1>{known(save, set)}<small> / {set.pool.length}</small></h1><p>appris</p></section>
       <div className="carousel" ref={row} onScroll={onScroll}>
@@ -55,11 +63,11 @@ export function Home({ save, update, setId, onSet, onMode, onReview, onNotebook,
       <div className="actions">
         <button onClick={() => onMode('name')}><i style={{ background: '#b9a5ff' }}><Buddy id={25} /></i>Noms</button>
         <button onClick={() => onMode('evo')}><i style={{ background: '#ff9ebb' }}><Buddy id={133} /></i>Évolutions</button>
-        <button disabled={!missed.length} onClick={() => onReview(missed)}><i style={{ background: '#f2d36e' }}><Buddy id={54} /></i>À revoir</button>
+        <button disabled={!due.length} onClick={() => onReview(due.slice(0, 20).map((id) => BY_ID.get(id)!))}><i style={{ background: '#f2d36e' }}><Buddy id={54} />{due.length > 0 && <em>{due.length > 99 ? '99+' : due.length}</em>}</i>À revoir</button>
         <button onClick={onNotebook}><i style={{ background: '#8fb4f2' }}><Buddy id={151} /></i>Mes cartes</button>
       </div>
-      <Quests save={save} />
-      <button className="ghost" onClick={onSuccess}>Tous les succès</button>
+      <section className="quests"><h2>Missions du jour</h2><Quests save={save} /></section>
+      <button className="ghost" onClick={onSuccess}>Toutes les missions</button>
       <AdventureMap save={save} onLevel={onLevel} />
       <button className="banner" onClick={onRanking}><span><b>Classement</b>Tous les joueurs</span><Buddy id={6} /></button>
       <h2>Régions</h2>
@@ -98,11 +106,13 @@ export function Launcher({ save, setId, mode: first, onStart, onClose }: Launche
         <div className="kinds" role="group" aria-label="Type de quiz">
           <button aria-pressed={mode === 'name'} onClick={() => setMode('name')}><Buddy id={25} />Noms</button>
           <button aria-pressed={mode === 'evo'} onClick={() => setMode('evo')}><span><Buddy id={129} /><Buddy id={130} /></span>Évolutions</button>
+          <button aria-pressed={mode === 'shadow'} onClick={() => setMode('shadow')}><span className="who-is"><Buddy id={94} /></span>Silhouettes</button>
+          <button aria-pressed={mode === 'rush'} onClick={() => setMode('rush')}><Buddy id={135} />60 secondes</button>
         </div>
-        <div className="seg" role="group" aria-label="Nombre de questions">
+        {mode !== 'rush' && <div className="seg" role="group" aria-label="Nombre de questions">
           {[10, 20, 0].map((n) => <button key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n || 'Toutes'}</button>)}
-        </div>
-        {best !== undefined && <p>Record : {best} %</p>}
+        </div>}
+        {best !== undefined && <p>Record : {best}{mode === 'rush' ? ' noms' : ' %'}</p>}
         <button className="primary" onClick={() => onStart(set, mode, count)}>C’est parti</button>
       </div>
     </dialog>

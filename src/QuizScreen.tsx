@@ -6,15 +6,15 @@ import { isBoss, levelStars } from './adventure'
 import { Stars } from './AdventureView'
 import { Burst } from './Fx'
 
-export type Mode = 'name' | 'evo'
+export type Mode = 'name' | 'evo' | 'shadow' | 'rush'
 interface Props {
   set: QuizSet; mode: Mode; questions: Species[]; save: Save
   onAnswer: (a: Answer) => void; onDone: (percent: number) => void
   onQuit: () => void; onReplay: (only?: Species[]) => void
-  level?: number; onNext?: () => void; onLearn?: () => void
+  duel?: boolean; level?: number; onNext?: () => void; onLearn?: () => void
 }
 
-export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onReplay, level, onNext, onLearn }: Props) {
+export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onReplay, duel, level, onNext, onLearn }: Props) {
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<Answer[]>([])
   const total = answers.reduce((n, a) => n + a.points, 0)
@@ -55,13 +55,14 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
           <h1>{percent >= 90 ? 'Presque par cœur !' : percent >= 60 ? 'Ça rentre bien.' : 'On les revoit ?'}</h1>
           <p className="big">{percent}&nbsp;%</p>
           <p className="gains"><span>{answers.filter((a) => a.points > 0).length} / {questions.length}</span><span>+{answers.reduce((n, a) => n + Math.round(a.points / 5), 0)} XP</span><span>+{answers.reduce((n, a) => n + Math.round(a.points / 20), 0)} pièces</span></p>
+          {duel ? <button className="primary" onClick={onQuit}>Voir les défis</button> : <>
           {missed.length > 0 && <>
             <h2>À revoir</h2>
             <ul className="missed">{missed.map((s) => <li key={s.id} style={typeColor(s)}><Pic src={thumbUrl(s.id)} alt="" /><span>{s[save.lang]}</span></li>)}</ul>
             <button className="primary" onClick={() => onReplay(missed)}>Rejouer ceux-là</button>
           </>}
           <button className={missed.length ? 'ghost' : 'primary'} onClick={() => onReplay()}>Nouveau quiz</button>
-          <button className="ghost" onClick={onQuit}>Retour</button>
+          <button className="ghost" onClick={onQuit}>Retour</button></>}
         </main>
       </div>
     )
@@ -75,7 +76,7 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
         <span>{level ? `Niveau ${level} · ` : ''}{index + 1} / {questions.length}</span><b>{total} pts</b>
       </header>
       <i className="bar"><i style={{ width: `${(100 * answers.length) / questions.length}%` }} /></i>
-      <main>{mode === 'name' ? <NameQuestion key={index} {...props} /> : <EvoQuestionView key={index} {...props} />}</main>
+      <main className={mode === 'shadow' && !answered ? 'silhouette' : ''}>{mode === 'evo' ? <EvoQuestionView key={index} {...props} /> : <NameQuestion key={index} {...props} />}</main>
     </div>
   )
 }
@@ -83,7 +84,7 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
 interface QProps { subject: Species; pool: Species[]; save: Save; last?: Answer; answer: (a: Answer) => void; next: () => void; onMiss?: () => void }
 
 // Anti-triche : une réponse compte seulement si elle vient d'un vrai geste, à une vitesse humaine.
-const isHuman = (e: Event, shownAt: number, min: number) => e.isTrusted && !navigator.webdriver && performance.now() - shownAt > min
+export const isHuman = (e: Event, shownAt: number, min: number) => e.isTrusted && !navigator.webdriver && performance.now() - shownAt > min
 
 export function NameQuestion({ subject, save, last, answer, next, onMiss }: QProps) {
   const name = subject[save.lang]

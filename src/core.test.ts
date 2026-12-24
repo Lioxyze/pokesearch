@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ALL, BY_ID, SETS, evolutionsOf, familyOf } from './data'
-import { check, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, startingHints } from './quiz'
+import { check, dueNames, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, startingHints } from './quiz'
 import { LEVELS, ZONES, bossTeam, isBoss, isOpen, levelPool, zonePool } from './adventure'
 import { humanPace } from './cloud'
 import { decide } from './update'
-import { ACHIEVEMENTS, dayKey, finishRound, questsOf, settle, streakNow } from './achievements'
+import { ACHIEVEMENTS, DAILY, PERIODS, canClaim, claimDaily, current, finishRound, periodKey, questsOf, settle, streakNow } from './achievements'
+import { answerMystery, mysteryMon, mysteryReady, slotOf, upcomingSlots } from './mystery'
 import { type Save, ITEMS, hydrate, applyReset, emptyGift, giftNews, myBadges, owns, xpOf, applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
 
 describe('données', () => {
@@ -129,7 +130,40 @@ describe('succès et quêtes', () => {
       mastery: Object.fromEntries(ALL.map((p) => [p.id, { l: 5, t: 1 }])), adventure: Object.fromEntries(Array.from({ length: LEVELS }, (_, i) => [i + 1, 3])) }
     expect(settle(all, T).save.done.length).toBe(ACHIEVEMENTS.length)
   })
-  it('trois quêtes différentes chaque jour', () => { for (let i = 0; i < 40; i++) expect(new Set(questsOf(dayKey(T + i * DAY)).map((q) => q.id)).size).toBe(3) })
+  it('trois missions différentes par période, identifiants uniques', () => {
+    for (const p of PERIODS) for (let i = 0; i < 70; i++) expect(new Set(questsOf(p, T + i * DAY).map((q) => q.id)).size).toBe(3)
+    expect(periodKey('week', new Date(2026, 5, 14, 23).getTime())).toBe('2026-06-08') // dimanche : semaine du lundi 8
+    expect(periodKey('week', new Date(2026, 5, 15, 0).getTime())).toBe('2026-06-15')
+  })
+  it('semaine et mois continuent quand le jour change', () => {
+    let s = finishRound(emptySave(), true, T)
+    s = finishRound(finishRound(s, true, T + DAY), false, T + DAY)
+    expect(current(s, 'day', T + DAY)).toMatchObject({ rounds: 2, days: 1 })
+    expect(current(s, 'week', T + DAY)).toMatchObject({ rounds: 3, days: 2, levels: 2 })
+    expect(current(s, 'month', T + DAY).days).toBe(2)
+    expect(current(s, 'week', T + 7 * DAY).rounds).toBe(0)
+  })
+  it('récompense de connexion : une par jour, même avec deux téléphones', () => {
+    let s = claimDaily(emptySave(), T)
+    expect(s.earned).toBe(DAILY[0]); expect(claimDaily(s, T)).toBe(s); expect(canClaim(merge(emptySave(), s), T)).toBe(false)
+    for (let i = 1; i <= 7; i++) s = claimDaily(s, T + i * 2 * DAY)
+    expect(s.earned).toBe(DAILY.reduce((a, b) => a + b, 0) + DAILY[0])
+  })
+  it('Pokémon mystère : un par créneau, doublé par la notification', () => {
+    const at = (h: number, d = 10) => new Date(2026, 5, d, h, 30).getTime()
+    expect([slotOf(at(8)), slotOf(at(9)), slotOf(at(18)), slotOf(at(23))]).toEqual(['2026-06-09-19', '2026-06-10-09', '2026-06-10-14', '2026-06-10-19'])
+    expect(upcomingSlots(at(15), 3).map((x) => new Date(x).getHours())).toEqual([19, 9, 14])
+    expect(mysteryMon(emptySave(), at(10))).toBe(mysteryMon(emptySave(), at(13)))
+    const a = { id: mysteryMon(emptySave(), T).id, points: 100, clean: true }
+    const app = answerMystery(emptySave(), a, false, T), notif = answerMystery(emptySave(), a, true, T)
+    expect([app.earned, notif.earned]).toEqual([45, 85])
+    expect(answerMystery(app, a, true, T)).toBe(app); expect(mysteryReady(app, at(14))).toBe(true); expect(app.week.mystery).toBe(1)
+    expect(answerMystery(emptySave(), { ...a, points: 0, clean: false }, true, T)).toMatchObject({ earned: 0, day: { mystery: 0 } })
+  })
+  it('révision : les noms reviennent de plus en plus tard', () => {
+    const m = { 1: { l: 0, t: T }, 2: { l: 2, t: T - 3 * DAY }, 3: { l: 4, t: T - 3 * DAY }, 4: { l: 5, t: T - 30 * DAY } }
+    expect(dueNames(m, T)).toEqual([4, 2, 1])
+  })
   it('un gain n’est donné qu’une fois', () => {
     let s = emptySave()
     for (let i = 1; i <= 45; i++) s = applyAnswer(s, { id: i, points: 100, clean: true }, T)
