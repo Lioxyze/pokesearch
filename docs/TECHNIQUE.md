@@ -13,7 +13,10 @@ Vite, React, TypeScript, Vitest. Capacitor 8 pour Android (Capacitor 9 demandait
 | `src/AdventureView.tsx` | Carte des niveaux et combat d'arène |
 | `src/Learn.tsx` | Découverte des cartes avant un niveau |
 | `src/Pages.tsx` | Carnet, fiche d'un Pokémon, boutique, profil |
-| `src/Ranking.tsx` | Classement et choix du pseudo |
+| `src/Ranking.tsx` | Classement, recherche, amis et choix du pseudo |
+| `src/achievements.ts`, `src/Success.tsx` | Succès, quêtes du jour, série : règles pures, puis écrans |
+| `src/PlayerCard.tsx` | Fiche publique d'un joueur, avatar et ornements |
+| `src/Admin.tsx` | Page du propriétaire |
 | `src/Welcome.tsx` | Écrans obligatoires : Google, puis pseudo |
 | `src/Emblem.tsx`, `src/Fx.tsx` | Dessins : emblèmes, badges, ambiances, effets de victoire |
 | `src/save.ts` | Sauvegarde, objets de la boutique, pièces, niveaux, fusion |
@@ -22,7 +25,7 @@ Vite, React, TypeScript, Vitest. Capacitor 8 pour Android (Capacitor 9 demandait
 | `src/data.ts`, `src/species.json` | Pokémon, générations, types, adresses des images |
 | `src/style.css` | Tout le style ; thèmes par `data-theme`, décors par classe `back-…` |
 
-Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seulement par la casse (Windows). Les identifiants d'`ITEMS` sont enregistrés chez les joueurs : ne jamais les renommer.
+Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seulement par la casse (Windows). Les identifiants d'`ITEMS` et des succès sont enregistrés chez les joueurs : ne jamais les renommer.
 
 ## Démarrage
 1. Appli Android : recherche d'une mise à jour (5 s au plus).
@@ -32,9 +35,9 @@ Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seuleme
 ## Sauvegarde
 - Copie locale dans `localStorage`, clé `pokesearch:save` ; copie en ligne dans `saves/{uid}` (`json`, `updated`).
 - `merge` garde le meilleur de chaque appareil : la progression ne recule jamais. Réglages : le changement le plus récent (`lookAt`).
-- **Remise à zéro :** écrire une sauvegarde vide avec `epoch` augmenté de 1. Une simple suppression serait annulée par la fusion avec un autre appareil. Le pseudo est conservé.
+- **Remise à zéro :** écrire une sauvegarde vide avec `epoch` augmenté de 1. Une simple suppression serait annulée par la fusion avec un autre appareil. Pour un joueur, passer par la page Admin : elle augmente `resets`, que l'appli transforme en `epoch` (`applyReset`).
 - Envoi 3 s après un changement et quand l'appli passe en arrière-plan.
-- Les pièces ne sont pas stockées : gains + 100 par badge − prix des objets possédés. Changer un prix change donc le solde des joueurs.
+- Les pièces ne sont pas stockées : gains + cadeaux + 100 par badge + succès − prix des objets possédés. Changer un prix change donc le solde des joueurs.
 - Pour un nouveau champ : l'ajouter à `Save`, `emptySave` et `merge`.
 
 ## Firestore (`firebase/firestore.rules`)
@@ -43,10 +46,18 @@ Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seuleme
 | `saves/{uid}` | sauvegarde | son propriétaire seulement |
 | `players/{uid}` | pseudo, avatar, appris, réussite, badges, date | lecture pour les connectés, écriture par soi |
 | `nicks/{pseudo en minuscules}` | `uid` du détenteur | un seul pseudo par joueur |
+| `gifts/{uid}` | cadeaux, bannissement, ordre de remise à zéro | lu par le joueur concerné, écrit par l'admin |
+| `admins/{uid}` | présence = admin | créé seulement à la main dans la console Firebase |
 
 - `publishTo` réserve le pseudo et met à jour la fiche dans une même transaction ; les règles contrôlent les deux ensemble.
 - Pseudo : 3 à 16 caractères parmi lettres sans accent, chiffres, `_` et `-`.
 - Les règles **ne sont pas publiées par GitHub**. Après modification : `npm run test:rules`, puis coller le fichier dans la console Firebase (Firestore, Règles, Publier). Publier les règles avant le code qui en dépend.
+
+## Admin
+- Le bouton n'apparaît que si `admins/{uid}` existe ; ce sont les règles qui protègent. Un seul admin : le propriétaire. L'admin ne peut pas lire les sauvegardes des joueurs.
+- `gifts/{uid}` fait toujours foi et contient des totaux : appliquer deux fois le même cadeau est impossible.
+- Bannir retire la fiche du classement et garde le pseudo réservé. Un joueur banni peut revenir avec un autre compte Google.
+- Supprimer efface la sauvegarde, la fiche et le pseudo ; il reste un ordre de remise à zéro. Le compte de connexion se supprime dans la console Firebase (Authentication).
 
 ## Anti-triche
 - Appli : collage bloqué, saisie simulée refusée, réponse trop rapide ignorée (`isHuman`).

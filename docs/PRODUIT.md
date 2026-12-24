@@ -7,6 +7,11 @@
 - **Gains :** 100 points donnent 20 XP et 5 pièces. Un badge donne 100 pièces.
 - **Aventure :** 14 zones de 10 niveaux, des Pokémon connus aux moins connus, chacun une seule fois. Découverte des 8 ou 9 cartes, puis quiz. 50 % pour passer ; étoiles à 50, 75 et 95 %.
 - **Arène (niveau 10) :** 6 Pokémon de la zone, le champion en dernier. 5 cœurs ; une erreur ou une lettre coûte un cœur, une faute de frappe non. Un nom entièrement montré ne met pas K.O. : le Pokémon revient à la fin.
+- **Succès :** 71, avec un gain de pièces unique. Seul ce que le joueur gagne lui-même compte, jamais un cadeau de l'admin.
+- **Quêtes du jour :** trois, les mêmes pour tous, d'après la date du téléphone. **Série :** jours de suite avec au moins un quiz fini.
+- **Profil :** ornement et bannière (boutique), Pokémon préféré (depuis sa carte), trois succès affichés.
+- **Amis :** recherche par pseudo, ajout sans demande ni notification (50 au plus) ; c'est une liste personnelle, l'autre joueur n'est pas prévenu.
+- **Admin (propriétaire seul) :** donner ou reprendre pièces, XP, objets, badges, boutique ou niveaux entiers ; bannir, remettre à zéro, supprimer un compte.
 - **Avatars :** achetés, ou débloqués en maîtrisant le Pokémon à 4.
 
 L'ordre des Pokémon « connus » est un choix fait à la main (listes `STARS` et `KNOWN`), pas une statistique.
@@ -24,11 +29,19 @@ L'ordre des Pokémon « connus » est un choix fait à la main (listes `STARS` e
 | 1.1 | Renommée PokéSearch, connexion Google | Design blanc rejeté |
 | essai | Style très coloré, jamais publié | « Mieux », mais pas dans le thème |
 | 1.2 | Style nuit, petits Pokémon, mises à jour automatiques | « J'aime beaucoup », logo apprécié, smileys à enlever |
-| 1.3 | Aventure, découverte, badges, classement, pseudos, anti-triche, boutique agrandie | Pas encore donné |
+| 1.3 | Aventure, découverte, badges, classement, pseudos, anti-triche, boutique agrandie | Bien reçu, « pas trop mal » |
+| 1.3, mise à jour du 24/12/2026 | Admin, succès, quêtes, amis, profils, logo cliquable vers l'accueil | Pas encore donné |
 
 ## Idées et demandes
-1. **Amis et combats** (demandé) : même série de noms pour deux joueurs, le meilleur gagne. Possible gratuitement si chacun joue de son côté.
+1. **Combats entre amis** (demandé, les amis sont faits) : même série de noms pour deux joueurs, le meilleur gagne. Possible gratuitement si chacun joue de son côté.
 2. **Clans** (demandé) : après les amis.
 3. **Chat** (demandé) : prévoir blocage, signalement et filtre avant tout, car des enfants peuvent jouer. Messages tout prêts ou réservés aux amis, c'est plus sûr.
 4. Encore plus d'objets en boutique (demandé) : ajouter à `ITEMS`, puis le dessin dans `Emblem.tsx`, `Fx.tsx` ou `style.css`.
 5. Choix du logo.
+6. Idées proposées, pas encore choisies : quiz au cri du Pokémon, « Qui est ce Pokémon ? » en silhouette, contre-la-montre, rappel quotidien des noms bientôt oubliés, événements de l'admin (pièces doublées un week-end).
+
+## Play Store (étudié le 24/12/2026)
+- Compte développeur : 25 $ une seule fois, 18 ans, pièce d'identité. Compte personnel récent : test fermé avec 12 personnes pendant 14 jours avant publication.
+- **Déconseillé pour PokéSearch :** Google interdit les marques et images utilisées sans autorisation, et des applis Pokémon de fans ont déjà été retirées. Une suspension toucherait aussi le compte des autres applis du propriétaire.
+- Il faudrait au minimum : retirer noms, images et mot « Poké », remplacer la mise à jour maison par celle du Play Store à vérifier avec leurs règles, ajouter la suppression du compte dans l'appli et sur le site, et une page de confidentialité.
+- Sources : aide Play Console, pages 6112435, 14151465, 9888072, 9888379 et 13327111.
