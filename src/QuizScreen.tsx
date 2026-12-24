@@ -2,15 +2,18 @@ import { useMemo, useRef, useState } from 'react'
 import { TYPES, artUrl, thumbUrl, type QuizSet, type Species } from './data'
 import { check, evoQuestion, hintOrder, nameScore, slots, startingHints } from './quiz'
 import type { Answer, Save } from './save'
+import { isBoss, levelStars } from './adventure'
+import { Stars } from './AdventureView'
 
 export type Mode = 'name' | 'evo'
 interface Props {
   set: QuizSet; mode: Mode; questions: Species[]; save: Save
   onAnswer: (a: Answer) => void; onDone: (percent: number) => void
   onQuit: () => void; onReplay: (only?: Species[]) => void
+  level?: number; onNext?: () => void; onLearn?: () => void
 }
 
-export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onReplay }: Props) {
+export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onReplay, level, onNext, onLearn }: Props) {
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<Answer[]>([])
   const total = answers.reduce((n, a) => n + a.points, 0)
@@ -23,6 +26,23 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
     setAnswers(all)
     onAnswer(a)
     if (all.length === questions.length) onDone(Math.round(all.reduce((n, x) => n + x.points, 0) / questions.length))
+  }
+
+  if (index >= questions.length && level) {
+    const stars = levelStars(percent)
+    return (
+      <div className="shell quiz"><main className="result">
+        <div className="party">{(stars ? [25, 149, 151] : [54]).map((id) => <Buddy key={id} id={id} />)}</div>
+        <h1>{stars ? `Niveau ${level} réussi !` : 'Encore un essai ?'}</h1>
+        <Stars n={stars} />
+        <p className="gains"><span>{percent} %</span><span>+{answers.reduce((n, a) => n + Math.round(a.points / 5), 0)} XP</span><span>+{answers.reduce((n, a) => n + Math.round(a.points / 20), 0)} pièces</span></p>
+        {!stars && <p className="soft">Il faut 50 % pour passer.</p>}
+        {stars > 0 && <button className="primary" onClick={onNext}>{isBoss(level + 1) ? 'Défier l’arène' : 'Niveau suivant'}</button>}
+        <button className={stars ? 'ghost' : 'primary'} onClick={() => onReplay()}>Rejouer</button>
+        <button className="ghost" onClick={onLearn}>Revoir les cartes</button>
+        <button className="ghost" onClick={onQuit}>Retour à la carte</button>
+      </main></div>
+    )
   }
 
   if (index >= questions.length) {
@@ -51,7 +71,7 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
     <div className="shell quiz">
       <header className="top">
         <button className="ghost small" onClick={onQuit}>Quitter</button>
-        <span>{index + 1} / {questions.length}</span><b>{total} pts</b>
+        <span>{level ? `Niveau ${level} · ` : ''}{index + 1} / {questions.length}</span><b>{total} pts</b>
       </header>
       <i className="bar"><i style={{ width: `${(100 * answers.length) / questions.length}%` }} /></i>
       <main>{mode === 'name' ? <NameQuestion key={index} {...props} /> : <EvoQuestionView key={index} {...props} />}</main>
@@ -59,9 +79,9 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
   )
 }
 
-interface QProps { subject: Species; pool: Species[]; save: Save; last?: Answer; answer: (a: Answer) => void; next: () => void }
+interface QProps { subject: Species; pool: Species[]; save: Save; last?: Answer; answer: (a: Answer) => void; next: () => void; onMiss?: () => void }
 
-function NameQuestion({ subject, save, last, answer, next }: QProps) {
+export function NameQuestion({ subject, save, last, answer, next, onMiss }: QProps) {
   const name = subject[save.lang]
   const order = useMemo(() => hintOrder(name), [name])
   const start = startingHints(order.length)
@@ -74,12 +94,13 @@ function NameQuestion({ subject, save, last, answer, next }: QProps) {
     if (!guess.trim()) return
     const v = check(guess, name)
     if (v === 'ok') return answer({ id: subject.id, points: nameScore(order.length, revealed), clean: revealed === start })
+    if (v !== 'close') onMiss?.()
     setMsg(v === 'close' ? 'Presque ! Vérifie l’orthographe.' : 'Raté, essaie encore.')
     input.current?.select()
   }
   const hint = () => {
     const r = revealed + 1
-    setRevealed(r); setMsg('')
+    setRevealed(r); setMsg(''); onMiss?.()
     if (r >= order.length) answer({ id: subject.id, points: 0, clean: false })
     else input.current?.focus()
   }
@@ -91,13 +112,13 @@ function NameQuestion({ subject, save, last, answer, next }: QProps) {
         aria-label={word.map((s) => (s.shown ? s.char : '_')).join(' ')}>
         {word.map((s, i) => <span key={i} className={s.shown ? 'on' : ''}>{s.shown ? s.char : ''}</span>)}
       </p>
-      {last ? <Outcome last={last} next={next} text={last.points ? `Bien joué ! +${last.points}` : 'Il reviendra bientôt.'} /> : (
+      {last ? <Outcome last={last} next={next} text={last.points ? (onMiss ? 'K.O. !' : `Bien joué ! +${last.points}`) : 'Il reviendra bientôt.'} /> : (
         <form onSubmit={(e) => { e.preventDefault(); submit() }}>
           <input ref={input} value={guess} onChange={(e) => { setGuess(e.target.value); setMsg('') }} placeholder="Son nom…" aria-label="Nom du Pokémon"
             autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false} enterKeyHint="done" />
           <button className="primary" disabled={!guess.trim()}>Valider</button>
           <button type="button" className="ghost" onClick={hint}>
-            {order.length - revealed <= 1 ? 'Voir la réponse' : `+1 lettre (${nameScore(order.length, revealed + 1)} pts)`}
+            {order.length - revealed <= 1 ? 'Voir la réponse' : onMiss ? '+1 lettre (1 cœur)' : `+1 lettre (${nameScore(order.length, revealed + 1)} pts)`}
           </button>
           <p className="msg" role="status">{msg}</p>
         </form>

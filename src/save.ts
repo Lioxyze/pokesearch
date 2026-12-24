@@ -1,4 +1,5 @@
 import type { Lang } from './data'
+import { badgesOf, type Progress } from './adventure'
 
 export interface Mastery { l: number; t: number } // niveau 0 à 5, date du dernier essai
 export interface Save {
@@ -9,11 +10,13 @@ export interface Save {
   rounds: number; right: number; asked: number
   best: Record<string, number>
   mastery: Record<string, Mastery>
-  theme: string; frame: string; avatar: string; lang: Lang
+  adventure: Progress
+  theme: string; frame: string; avatar: string; back: string; lang: Lang
+  nick: string // pseudo du classement ; vide = le joueur n'y apparaît pas
   lookAt: number // date du dernier changement de réglage
 }
 
-export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar'; name: string; price: number; look: string }
+export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar' | 'back'; name: string; price: number; look: string }
 export const ITEMS: Item[] = [
   { id: 'nuit', kind: 'theme', name: 'Lavande', price: 0, look: '#b9a5ff' },
   { id: 'jour', kind: 'theme', name: 'Menthe', price: 0, look: '#7ee0cf' },
@@ -21,26 +24,41 @@ export const ITEMS: Item[] = [
   { id: 'braise', kind: 'theme', name: 'Corail', price: 300, look: '#ff9d8a' },
   { id: 'foret', kind: 'theme', name: 'Feuille', price: 300, look: '#94d6a0' },
   { id: 'bonbon', kind: 'theme', name: 'Bonbon', price: 500, look: '#ff9ebb' },
+  { id: 'soleil', kind: 'theme', name: 'Soleil', price: 500, look: '#f2d36e' },
+  { id: 'rubis', kind: 'theme', name: 'Rubis', price: 800, look: '#ff7f8f' },
+  { id: 'uni', kind: 'back', name: 'Nuit calme', price: 0, look: '' },
+  { id: 'etoiles', kind: 'back', name: 'Étoiles', price: 200, look: '' },
+  { id: 'cartes', kind: 'back', name: 'Losanges', price: 300, look: '' },
+  { id: 'ocean', kind: 'back', name: 'Grand bleu', price: 400, look: '' },
+  { id: 'aurore', kind: 'back', name: 'Aurore', price: 700, look: '' },
   { id: 'simple', kind: 'frame', name: 'Cadre simple', price: 0, look: '' },
   { id: 'pointille', kind: 'frame', name: 'Couture', price: 100, look: '' },
   { id: 'double', kind: 'frame', name: 'Double trait', price: 200, look: '' },
   { id: 'arcenciel', kind: 'frame', name: 'Arc-en-ciel', price: 600, look: '' },
-  { id: 'a-smile', kind: 'avatar', name: 'Curieux', price: 0, look: '🙂' },
-  { id: 'a-fox', kind: 'avatar', name: 'Renard', price: 80, look: '🦊' },
-  { id: 'a-frog', kind: 'avatar', name: 'Grenouille', price: 80, look: '🐸' },
-  { id: 'a-ghost', kind: 'avatar', name: 'Fantôme', price: 150, look: '👻' },
-  { id: 'a-robot', kind: 'avatar', name: 'Robot', price: 150, look: '🤖' },
-  { id: 'a-dragon', kind: 'avatar', name: 'Dragon', price: 400, look: '🐲' },
-  { id: 'a-crown', kind: 'avatar', name: 'Couronne', price: 1000, look: '👑' },
+  { id: 'givre', kind: 'frame', name: 'Givre', price: 350, look: '' },
+  { id: 'magma', kind: 'frame', name: 'Magma', price: 450, look: '' },
+  { id: 'galaxie', kind: 'frame', name: 'Galaxie', price: 900, look: '' },
+  { id: 'or', kind: 'frame', name: 'Or massif', price: 1500, look: '' },
+  { id: 'a-smile', kind: 'avatar', name: 'Étoile', price: 0, look: '' },
+  { id: 'a-fox', kind: 'avatar', name: 'Flamme', price: 80, look: '' },
+  { id: 'a-frog', kind: 'avatar', name: 'Feuille', price: 80, look: '' },
+  { id: 'a-ghost', kind: 'avatar', name: 'Lune', price: 150, look: '' },
+  { id: 'a-robot', kind: 'avatar', name: 'Éclair', price: 150, look: '' },
+  { id: 'a-coeur', kind: 'avatar', name: 'Cœur', price: 100, look: '' },
+  { id: 'a-vague', kind: 'avatar', name: 'Vague', price: 200, look: '' },
+  { id: 'a-soleil', kind: 'avatar', name: 'Soleil', price: 250, look: '' },
+  { id: 'a-planete', kind: 'avatar', name: 'Planète', price: 600, look: '' },
+  { id: 'a-dragon', kind: 'avatar', name: 'Cristal', price: 400, look: '' },
+  { id: 'a-crown', kind: 'avatar', name: 'Couronne', price: 1000, look: '' },
 ]
 const PRICE = new Map(ITEMS.map((i) => [i.id, i.price]))
 
 export const emptySave = (): Save => ({
   owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
-  best: {}, mastery: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', lang: 'fr', lookAt: 0,
+  best: {}, mastery: {}, adventure: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', back: 'uni', nick: '', lang: 'fr', lookAt: 0,
 })
 
-export const coins = (s: Save) => Math.max(0, s.earned - s.owned.reduce((sum, id) => sum + (PRICE.get(id) ?? 0), 0))
+export const coins = (s: Save) => Math.max(0, s.earned + 100 * badgesOf(s.adventure).length - s.owned.reduce((sum, id) => sum + (PRICE.get(id) ?? 0), 0))
 
 const xpFor = (level: number) => 50 * level * (level - 1) // niv. 2 : 100, niv. 3 : 300, niv. 4 : 600…
 export function levelOf(xp: number) {
@@ -56,13 +74,25 @@ export function merge(a: Save, b: Save): Save {
   for (const [k, v] of Object.entries(b.best)) best[k] = Math.max(best[k] ?? 0, v)
   const mastery = { ...a.mastery }
   for (const [k, v] of Object.entries(b.mastery)) if (!mastery[k] || v.t > mastery[k].t) mastery[k] = v
+  const adventure = { ...a.adventure }
+  for (const [k, v] of Object.entries(b.adventure)) adventure[k] = Math.max(adventure[k] ?? 0, v)
   return {
+    ...b, ...a, // un champ ajouté par une version plus récente n'est pas perdu
     owner: a.owner ?? b.owner, xp: Math.max(a.xp, b.xp), earned: Math.max(a.earned, b.earned),
     owned: [...new Set([...a.owned, ...b.owned])], rounds: Math.max(a.rounds, b.rounds),
-    right: Math.max(a.right, b.right), asked: Math.max(a.asked, b.asked), best, mastery,
-    theme: recent.theme, frame: recent.frame, avatar: recent.avatar, lang: recent.lang, lookAt: recent.lookAt,
+    right: Math.max(a.right, b.right), asked: Math.max(a.asked, b.asked), best, mastery, adventure,
+    theme: recent.theme, frame: recent.frame, avatar: recent.avatar, back: recent.back, nick: recent.nick, lang: recent.lang, lookAt: recent.lookAt,
   }
 }
+
+/** Chiffres publics du classement. La réussite compte à partir de 50 réponses. */
+export function publicStats(s: Save) {
+  return {
+    name: s.nick, avatar: s.avatar, known: Object.values(s.mastery).filter((m) => m.l >= 4).length, badges: badgesOf(s.adventure).length,
+    rate: s.asked >= 50 ? Math.round((100 * s.right) / s.asked) : 0, updated: Date.now(),
+  }
+}
+export const cleanNick = (v: string) => v.replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16)
 
 export interface Answer { id: number; points: number; clean: boolean }
 /** Applique une réponse : juste sans aide +1, juste avec aide = stable (au moins 1), raté −2. */

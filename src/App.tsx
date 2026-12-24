@@ -2,16 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App as NativeApp } from '@capacitor/app'
 import { SETS, type QuizSet, type Species } from './data'
-import { applyAnswer, coins, emptySave, levelOf, load, merge, store, ITEMS, type Answer, type Save } from './save'
-import { cloudReady, signIn, signOut, sync, watchPlayer, type Player } from './cloud'
+import { applyAnswer, coins, emptySave, levelOf, load, merge, store, type Answer, type Save } from './save'
+import { cloudReady, publish, signIn, signOut, sync, watchPlayer, type Player } from './cloud'
 import { hasEvoQuestion, pick } from './quiz'
 import { Quiz, type Mode } from './QuizScreen'
 import { Notebook, Profile, Shop } from './Pages'
 import { Home, Launcher } from './Home'
+import { Boss } from './AdventureView'
+import { Emblem } from './Emblem'
+import { Ranking } from './Ranking'
+import { Learn } from './Learn'
+import { Welcome } from './Welcome'
+import { bossTeam, isBoss, levelPool, levelStars, zoneOf } from './adventure'
 import { APK_URL, checkUpdate, type UpdateState } from './update'
 
-type Tab = 'home' | 'notebook' | 'shop' | 'profile'
-interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number }
+type Tab = 'home' | 'ranking' | 'notebook' | 'shop' | 'profile'
+interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number; level?: number; learn?: boolean }
 const TABS: [Tab, string, string][] = [
   ['home', 'Accueil', 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'],
   ['notebook', 'Carnet', 'M5 8h14v12H5zM7 5h10M9 2h6'],
@@ -30,6 +36,7 @@ export function App() {
   const [cloudMsg, setCloudMsg] = useState('')
   const saveRef = useRef(save)
   const [setId, setSetId] = useState('g1')
+  const [guest, setGuest] = useState(() => localStorage.getItem('pokesearch:guest') === '1')
   const [launch, setLaunch] = useState<Mode | null>(null)
   const [updating, setUpdating] = useState<UpdateState>('none')
   const playing = useRef(false)
@@ -48,6 +55,7 @@ export function App() {
       const remote = await sync(uid, saveRef.current)
       // Une réponse donnée pendant l'envoi est conservée.
       update((s) => (s.owner === null || s.owner === uid ? { ...merge(s, remote), owner: uid } : remote))
+      if (saveRef.current.nick) await publish(uid, saveRef.current).catch(() => {}) // le classement ne bloque pas la sauvegarde
       setCloudMsg('Progression enregistrée sur ton compte.')
     } catch { setCloudMsg('Pas de réseau : la progression reste sur cet appareil pour l’instant.') }
   }, [update])
@@ -60,14 +68,22 @@ export function App() {
   }, [pushCloud])
 
   // Envoi groupé, 3 s après le dernier changement.
-  const dirty = `${save.xp}|${save.asked}|${save.owned.length}|${save.lookAt}`
+  const dirty = `${save.xp}|${save.asked}|${save.owned.length}|${save.lookAt}|${save.rounds}|${Object.values(save.adventure).join('')}`
   useEffect(() => {
     if (!player) return
     const t = setTimeout(() => void pushCloud(player.uid), 3000)
     return () => clearTimeout(t)
   }, [dirty, player, pushCloud])
 
-  useEffect(() => { document.documentElement.dataset.theme = save.theme }, [save.theme])
+  // L'appli passe en arrière-plan : on enregistre tout de suite.
+  useEffect(() => {
+    if (!player) return
+    const h = () => { if (document.hidden) void pushCloud(player.uid) }
+    document.addEventListener('visibilitychange', h)
+    return () => document.removeEventListener('visibilitychange', h)
+  }, [player, pushCloud])
+
+  useEffect(() => { document.documentElement.dataset.theme = save.theme; document.documentElement.className = `back-${save.back}` }, [save.theme, save.back])
   useEffect(() => { window.scrollTo(0, 0) }, [tab, round])
 
   // Bouton retour d'Android.
@@ -90,6 +106,25 @@ export function App() {
     setRound({ set, mode, questions, key: Date.now() })
   }
 
+  const startLevel = (n: number, learn = !saveRef.current.adventure[n]) => {
+    const boss = isBoss(n), questions = boss ? bossTeam(zoneOf(n)) : pick(levelPool(n), 99, () => 0)
+    setRound({ set: { id: 'adventure', title: '', sub: '', pool: questions }, mode: 'name', questions, key: Date.now(), level: n, learn: learn && !boss })
+  }
+  const win = (n: number, stars: number) => update((s) => ({ ...s, rounds: s.rounds + 1, adventure: stars ? { ...s.adventure, [n]: Math.max(s.adventure[n] ?? 0, stars) } : s.adventure }))
+  const login = () => { setCloudMsg('Connexion…'); signIn().catch(() => setCloudMsg('La connexion Google n’a pas abouti. Réessaie.')) }
+
+  if (round?.level && isBoss(round.level)) {
+    const n = round.level
+    return <Boss key={round.key} level={n} team={round.questions} save={save} onAnswer={(a) => update((s) => applyAnswer(s, a))}
+      onWin={(stars) => win(n, stars)} onRetry={() => startLevel(n)} onNext={() => setRound(null)} onQuit={() => setRound(null)} />
+  }
+  if (round?.learn) return <Learn key={round.key} level={round.level!} species={round.questions} save={save} onQuit={() => setRound(null)}
+    onReady={() => startLevel(round.level!, false)} />
+  if (round?.level) {
+    const n = round.level
+    return <Quiz key={round.key} set={round.set} mode="name" questions={round.questions} save={save} level={n} onAnswer={(a) => update((s) => applyAnswer(s, a))}
+      onDone={(percent) => win(n, levelStars(percent))} onReplay={() => startLevel(n, false)} onLearn={() => startLevel(n, true)} onNext={() => startLevel(n + 1)} onQuit={() => setRound(null)} />
+  }
   if (round) return (
     <Quiz key={round.key} set={round.set} mode={round.mode} questions={round.questions} save={save} onQuit={() => setRound(null)}
       onAnswer={(a: Answer) => update((s) => applyAnswer(s, a))}
@@ -107,18 +142,19 @@ export function App() {
         <Logo />
         <button className="who" onClick={() => setTab('profile')} aria-label={`Profil, niveau ${lvl.level}`}>
           <span className="coins">Niv. {lvl.level}<b>{coins(save)} pièces</b></span>
-          <span className="ava">{ITEMS.find((i) => i.id === save.avatar)?.look}</span>
+          <span className="ava"><Emblem id={save.avatar} /></span>
         </button>
       </header>
       <main>
         {updating === 'apk' && <a className="notice" href={APK_URL}>Une nouvelle version de l’appli est disponible. Touche ici pour l’installer.</a>}
         {tab === 'home' && <Home save={save} setId={setId} onSet={(id) => { setSetId(id); setLaunch('name') }} onMode={setLaunch}
-          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} />}
+          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} onLevel={(n) => startLevel(n)} onRanking={() => setTab('ranking')} />}
+        {tab === 'ranking' && <Ranking save={save} update={update} player={player} cloudReady={cloudReady} message={cloudMsg} onSignIn={login} />}
         {tab === 'notebook' && <Notebook save={save} />}
         {tab === 'shop' && <Shop save={save} update={update} />}
         {tab === 'profile' && (
-          <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg}
-            onSignIn={() => { setCloudMsg('Connexion…'); signIn().catch(() => setCloudMsg('La connexion Google n’a pas abouti. Réessaie.')) }}
+          <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg} onRanking={() => setTab('ranking')}
+            onSignIn={login}
             onSignOut={async () => {
               // On envoie d'abord les derniers points, puis l'appareil repart à zéro pour le joueur suivant.
               try { await sync(player!.uid, saveRef.current) } catch { setCloudMsg('Pas de réseau : déconnexion annulée pour ne pas perdre tes points.'); return }
@@ -133,6 +169,7 @@ export function App() {
         <button className="play" aria-label="Lancer un quiz" onClick={() => setLaunch('name')}><Icon d="M8 5l11 7-11 7z" /></button>
       </div>
       {launch && <Launcher save={save} setId={setId} mode={launch} onStart={start} onClose={() => setLaunch(null)} />}
+      {cloudReady && !guest && !player && !save.owner && <Welcome message={cloudMsg} onSignIn={login} onGuest={() => { localStorage.setItem('pokesearch:guest', '1'); setGuest(true); setCloudMsg('') }} />}
       {updating === 'downloading' && <div className="updating" role="status"><img src="./logo.svg" alt="" /><b>Mise à jour…</b><p>Quelques secondes et c’est prêt.</p></div>}
     </div>
   )

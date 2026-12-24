@@ -2,7 +2,7 @@
 import { Capacitor } from '@capacitor/core'
 import type { FirebaseOptions } from 'firebase/app'
 import rawConfig from './firebase-config.json'
-import { emptySave, merge, type Save } from './save'
+import { emptySave, merge, publicStats, type Save } from './save'
 
 const config = rawConfig as FirebaseOptions | null
 export const cloudReady = config !== null
@@ -57,4 +57,18 @@ export async function sync(uid: string, local: Save): Promise<Save> {
     tx.set(ref, { json: JSON.stringify(merged), updated: Date.now() })
     return merged
   })
+}
+
+export type RankKey = 'known' | 'rate' | 'badges'
+export interface Rank { uid: string; name: string; avatar: string; known: number; rate: number; badges: number }
+/** Met à jour la ligne du joueur au classement, ou la retire s'il n'a plus de pseudo. */
+export async function publish(uid: string, s: Save) {
+  const { fs, db } = await cloud()
+  const ref = fs.doc(db, 'players', uid)
+  if (s.nick) await fs.setDoc(ref, publicStats(s)); else await fs.deleteDoc(ref)
+}
+export async function ranking(key: RankKey): Promise<Rank[]> {
+  const { fs, db } = await cloud()
+  const snap = await fs.getDocs(fs.query(fs.collection(db, 'players'), fs.orderBy(key, 'desc'), fs.limit(50)))
+  return snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<Rank, 'uid'>) }))
 }

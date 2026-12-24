@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ALL, BY_ID, SETS, evolutionsOf, familyOf } from './data'
 import { check, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, startingHints } from './quiz'
+import { LEVELS, ZONES, bossTeam, isBoss, isOpen, levelPool, zonePool } from './adventure'
 import { decide } from './update'
-import { applyAnswer, coins, emptySave, levelOf, merge } from './save'
+import { applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
 
 describe('données', () => {
   it('151 premiers et ensembles non vides', () => {
@@ -51,6 +52,33 @@ it('mise à jour de l’appli', () => {
   expect(decide(r, 13, 1, [])).toBe('none')
   expect(decide(r, 11, 1, ['12'])).toBe('none') // version qui a planté : pas de boucle
   expect(decide({ ...r, native: 2 }, 11, 1, [])).toBe('apk')
+})
+it('classement : pseudo nettoyé, chiffres dans les limites des règles', () => {
+  expect(cleanNick('  <b>Red</b>   77 ')).toBe('bRedb 77')
+  expect(cleanNick('x'.repeat(40)).length).toBe(16)
+  const p = publicStats({ ...emptySave(), nick: 'Red', asked: 10, right: 10, mastery: { 1: { l: 4, t: 0 }, 2: { l: 3, t: 0 } } })
+  expect(p).toMatchObject({ name: 'Red', known: 1, rate: 0, badges: 0 })
+})
+describe('aventure', () => {
+  it('chaque Pokémon apparaît une seule fois, 8 ou 9 par niveau', () => {
+    const pools = Array.from({ length: LEVELS }, (_, i) => i + 1).filter((n) => !isBoss(n)).map(levelPool)
+    expect(new Set(pools.flat().map((s) => s.id)).size).toBe(1025)
+    expect(pools.flat().length).toBe(1025)
+    expect(pools.every((p) => p.length === 8 || p.length === 9)).toBe(true)
+  })
+  it('chaque arène aligne 6 Pokémon différents de sa zone', () => ZONES.forEach((_, z) => {
+    const team = bossTeam(z), pool = new Set(zonePool(z))
+    expect(new Set(team).size).toBe(6)
+    expect(team.every((s) => pool.has(s))).toBe(true)
+  }))
+  it('déblocage, badges, pièces et fusion entre téléphones', () => {
+    expect(isOpen({}, 1)).toBe(true)
+    expect(isOpen({}, 2)).toBe(false)
+    const a = { ...emptySave(), adventure: { 1: 3, 2: 1 } }, b = { ...emptySave(), adventure: { 1: 1, 2: 2, 10: 1 } }
+    const m = merge(a, b)
+    expect(m.adventure).toEqual({ 1: 3, 2: 2, 10: 1 })
+    expect(coins(m)).toBe(100)
+  })
 })
 describe('progression', () => {
   it('tirage sans doublon', () => expect(new Set(pick(SETS[0].pool, 151, () => 5)).size).toBe(151))

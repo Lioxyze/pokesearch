@@ -4,6 +4,8 @@ import { normalize } from './quiz'
 import { coins, ITEMS, levelOf, type Item, type Save } from './save'
 import type { Player } from './cloud'
 import { BUILD } from './update'
+import { ZONES, badgesOf } from './adventure'
+import { Badge, Emblem } from './Emblem'
 import { Buddy, Card, Pic, typeColor } from './QuizScreen'
 
 type Update = (fn: (s: Save) => Save) => void
@@ -63,7 +65,7 @@ export function Sheet({ species, save, onPick, onClose }: { species: Species; sa
   )
 }
 
-const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs'], ['frame', 'Cadres'], ['avatar', 'Avatars']]
+const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs'], ['back', 'Décors'], ['frame', 'Cadres de cartes'], ['avatar', 'Emblèmes']]
 export function Shop({ save, update }: { save: Save; update: Update }) {
   const purse = coins(save)
   return (
@@ -79,7 +81,7 @@ export function Shop({ save, update }: { save: Save; update: Update }) {
                   if (!s.owned.includes(i.id) && coins(s) < i.price) return s
                   return { ...s, owned: [...new Set([...s.owned, i.id])], [kind]: i.id, lookAt: Date.now() }
                 })}>
-                {kind === 'theme' ? <span className="swatch" style={{ background: i.look }} /> : kind === 'frame' ? <span className={`swatch frame-${i.id}`} /> : <span className="emoji">{i.look}</span>}
+                {kind === 'theme' ? <span className="swatch" style={{ background: i.look }} /> : kind === 'back' ? <span className={`swatch back-${i.id}`} /> : kind === 'frame' ? <span className={`swatch frame-${i.id}`} /> : <span className="emoji"><Emblem id={i.id} /></span>}
                 <b>{i.name}</b><span>{used ? 'Utilisé' : owned ? 'Utiliser' : `${i.price} pièces`}</span>
               </button>
             )
@@ -90,19 +92,23 @@ export function Shop({ save, update }: { save: Save; update: Update }) {
   )
 }
 
-interface ProfileProps { save: Save; update: Update; player: Player | null; cloudReady: boolean; cloudMsg: string; onSignIn: () => void; onSignOut: () => void }
-export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, onSignOut }: ProfileProps) {
+interface ProfileProps { save: Save; update: Update; player: Player | null; cloudReady: boolean; cloudMsg: string; onSignIn: () => void; onSignOut: () => void; onRanking: () => void }
+export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, onSignOut, onRanking }: ProfileProps) {
   const l = levelOf(save.xp)
+  const badges = badgesOf(save.adventure)
   const known = Object.values(save.mastery).filter((m) => m.l >= 4).length
   return (
     <>
-      <div className="me"><span className="ava">{ITEMS.find((i) => i.id === save.avatar)?.look}</span><div><h1>{player?.name ?? 'Joueur invité'}</h1><p>Niveau {l.level}</p></div><Buddy id={143} /></div>
+      <div className="me"><span className="ava"><Emblem id={save.avatar} /></span><div><h1>{player?.name ?? 'Joueur invité'}</h1><p>Niveau {l.level}</p></div><Buddy id={143} /></div>
       <i className="bar thick"><i style={{ width: `${(100 * l.into) / l.need}%` }} /></i>
       <p className="soft">{l.into} / {l.need} XP</p>
       <dl className="stats">
         <div><dt>Appris</dt><dd>{known} / {ALL.length}</dd></div><div><dt>Quiz finis</dt><dd>{save.rounds}</dd></div>
         <div><dt>Réussite</dt><dd>{save.asked ? `${Math.round((100 * save.right) / save.asked)} %` : '–'}</dd></div>
       </dl>
+      <button className="ghost" onClick={onRanking}>Classement des joueurs</button>
+      <h2>Badges <small className="soft">{badges.length} / {ZONES.length}</small></h2>
+      <div className="badges">{ZONES.map((_, z) => <Badge key={z} zone={z} won={badges.includes(z)} />)}</div>
       <h2>Compte</h2>
       {player ? <button className="ghost" onClick={onSignOut}>Se déconnecter</button>
         : <><p className="soft">Garde ta progression partout.</p>

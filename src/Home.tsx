@@ -3,6 +3,7 @@ import { BY_ID, SETS, TYPES, artUrl, type QuizSet, type Species } from './data'
 import type { Save } from './save'
 import { Buddy, Card, Pic, type Mode } from './QuizScreen'
 import { Sheet } from './Pages'
+import { AdventureMap } from './AdventureView'
 
 // Trois vedettes et une couleur par affiche
 const POSTERS: Record<string, [string, number[]]> = {
@@ -14,8 +15,8 @@ const SHORT: Record<string, string> = { g1: 'Kanto', g2: 'Johto', g3: 'Hoenn', g
 const level = (save: Save, id: number) => save.mastery[id]?.l ?? 0
 const known = (save: Save, s: QuizSet) => s.pool.filter((p) => level(save, p.id) >= 4).length
 
-interface HomeProps { save: Save; setId: string; onSet: (id: string) => void; onMode: (m: Mode) => void; onReview: (list: Species[]) => void; onNotebook: () => void }
-export function Home({ save, setId, onSet, onMode, onReview, onNotebook }: HomeProps) {
+interface HomeProps { save: Save; setId: string; onSet: (id: string) => void; onMode: (m: Mode) => void; onReview: (list: Species[]) => void; onNotebook: () => void; onLevel: (n: number) => void; onRanking: () => void }
+export function Home({ save, setId, onSet, onMode, onReview, onNotebook, onLevel, onRanking }: HomeProps) {
   const set = SETS.find((s) => s.id === setId)!
   const row = useRef<HTMLDivElement>(null)
   const [center, setCenter] = useState(0)
@@ -56,6 +57,8 @@ export function Home({ save, setId, onSet, onMode, onReview, onNotebook }: HomeP
         <button disabled={!missed.length} onClick={() => onReview(missed)}><i style={{ background: '#f2d36e' }}><Buddy id={54} /></i>À revoir</button>
         <button onClick={onNotebook}><i style={{ background: '#8fb4f2' }}><Buddy id={151} /></i>Mes cartes</button>
       </div>
+      <AdventureMap save={save} onLevel={onLevel} />
+      <button className="banner" onClick={onRanking}><span><b>Classement</b>Tous les joueurs</span><Buddy id={6} /></button>
       <h2>Régions</h2>
       <div className="posters">
         {SETS.map((s) => {
