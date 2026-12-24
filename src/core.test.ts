@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ALL, BY_ID, SETS, evolutionsOf, familyOf } from './data'
 import { check, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, startingHints } from './quiz'
 import { LEVELS, ZONES, bossTeam, isBoss, isOpen, levelPool, zonePool } from './adventure'
+import { humanPace } from './cloud'
 import { decide } from './update'
 import { applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
 
@@ -54,7 +55,9 @@ it('mise à jour de l’appli', () => {
   expect(decide({ ...r, native: 2 }, 11, 1, [])).toBe('apk')
 })
 it('classement : pseudo nettoyé, chiffres dans les limites des règles', () => {
-  expect(cleanNick('  <b>Red</b>   77 ')).toBe('bRedb 77')
+  expect(cleanNick(' <Lioxys> é ')).toBe('Lioxyse')
+  expect(humanPace({ known: 900, badges: 14 }, null, 0)).toEqual({ known: 150, badges: 2 })
+  expect(humanPace({ known: 900, badges: 14 }, { known: 10, badges: 0 }, 90_000)).toEqual({ known: 25, badges: 1 })
   expect(cleanNick('x'.repeat(40)).length).toBe(16)
   const p = publicStats({ ...emptySave(), nick: 'Red', asked: 10, right: 10, mastery: { 1: { l: 4, t: 0 }, 2: { l: 3, t: 0 } } })
   expect(p).toMatchObject({ name: 'Red', known: 1, rate: 0, badges: 0 })

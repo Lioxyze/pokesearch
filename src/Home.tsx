@@ -15,8 +15,8 @@ const SHORT: Record<string, string> = { g1: 'Kanto', g2: 'Johto', g3: 'Hoenn', g
 const level = (save: Save, id: number) => save.mastery[id]?.l ?? 0
 const known = (save: Save, s: QuizSet) => s.pool.filter((p) => level(save, p.id) >= 4).length
 
-interface HomeProps { save: Save; setId: string; onSet: (id: string) => void; onMode: (m: Mode) => void; onReview: (list: Species[]) => void; onNotebook: () => void; onLevel: (n: number) => void; onRanking: () => void }
-export function Home({ save, setId, onSet, onMode, onReview, onNotebook, onLevel, onRanking }: HomeProps) {
+interface HomeProps { save: Save; update: (fn: (s: Save) => Save) => void; setId: string; onSet: (id: string) => void; onMode: (m: Mode) => void; onReview: (list: Species[]) => void; onNotebook: () => void; onLevel: (n: number) => void; onRanking: () => void }
+export function Home({ save, update, setId, onSet, onMode, onReview, onNotebook, onLevel, onRanking }: HomeProps) {
   const set = SETS.find((s) => s.id === setId)!
   const row = useRef<HTMLDivElement>(null)
   const [center, setCenter] = useState(0)
@@ -72,7 +72,7 @@ export function Home({ save, setId, onSet, onMode, onReview, onNotebook, onLevel
           )
         })}
       </div>
-      {open && <Sheet species={open} save={save} onPick={setOpen} onClose={() => setOpen(null)} />}
+      {open && <Sheet species={open} save={save} update={update} onPick={setOpen} onClose={() => setOpen(null)} />}
     </>
   )
 }

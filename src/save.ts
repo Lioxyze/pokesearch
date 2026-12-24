@@ -11,12 +11,12 @@ export interface Save {
   best: Record<string, number>
   mastery: Record<string, Mastery>
   adventure: Progress
-  theme: string; frame: string; avatar: string; back: string; lang: Lang
-  nick: string // pseudo du classement ; vide = le joueur n'y apparaît pas
+  theme: string; frame: string; avatar: string; back: string; deco: string; win: string; lang: Lang
+  nick: string // pseudo du classement, unique et obligatoire après la connexion
   lookAt: number // date du dernier changement de réglage
 }
 
-export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar' | 'back'; name: string; price: number; look: string }
+export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar' | 'back' | 'deco' | 'win'; name: string; price: number; look: string }
 export const ITEMS: Item[] = [
   { id: 'nuit', kind: 'theme', name: 'Lavande', price: 0, look: '#b9a5ff' },
   { id: 'jour', kind: 'theme', name: 'Menthe', price: 0, look: '#7ee0cf' },
@@ -31,6 +31,20 @@ export const ITEMS: Item[] = [
   { id: 'cartes', kind: 'back', name: 'Losanges', price: 300, look: '' },
   { id: 'ocean', kind: 'back', name: 'Grand bleu', price: 400, look: '' },
   { id: 'aurore', kind: 'back', name: 'Aurore', price: 700, look: '' },
+  { id: 'aucune', kind: 'deco', name: 'Aucune', price: 0, look: '' },
+  { id: 'guirlande', kind: 'deco', name: 'Guirlande', price: 250, look: '' },
+  { id: 'neige', kind: 'deco', name: 'Neige', price: 250, look: '' },
+  { id: 'bulles', kind: 'deco', name: 'Bulles', price: 300, look: '' },
+  { id: 'feuilles', kind: 'deco', name: 'Feuilles', price: 350, look: '' },
+  { id: 'petales', kind: 'deco', name: 'Pétales', price: 400, look: '' },
+  { id: 'braises', kind: 'deco', name: 'Braises', price: 500, look: '' },
+  { id: 'filantes', kind: 'deco', name: 'Étoiles filantes', price: 700, look: '' },
+  { id: 'fete', kind: 'deco', name: 'Grande fête', price: 1200, look: '' },
+  { id: 'aucun', kind: 'win', name: 'Aucun', price: 0, look: '' },
+  { id: 'etincelles', kind: 'win', name: 'Étincelles', price: 150, look: '' },
+  { id: 'coeurs', kind: 'win', name: 'Cœurs', price: 300, look: '' },
+  { id: 'confettis', kind: 'win', name: 'Confettis', price: 400, look: '' },
+  { id: 'cristaux', kind: 'win', name: 'Cristaux', price: 800, look: '' },
   { id: 'simple', kind: 'frame', name: 'Cadre simple', price: 0, look: '' },
   { id: 'pointille', kind: 'frame', name: 'Couture', price: 100, look: '' },
   { id: 'double', kind: 'frame', name: 'Double trait', price: 200, look: '' },
@@ -49,13 +63,25 @@ export const ITEMS: Item[] = [
   { id: 'a-soleil', kind: 'avatar', name: 'Soleil', price: 250, look: '' },
   { id: 'a-planete', kind: 'avatar', name: 'Planète', price: 600, look: '' },
   { id: 'a-dragon', kind: 'avatar', name: 'Cristal', price: 400, look: '' },
+  { id: 'p-25', kind: 'avatar', name: 'Pikachu', price: 200, look: '' },
+  { id: 'p-133', kind: 'avatar', name: 'Évoli', price: 200, look: '' },
+  { id: 'p-1', kind: 'avatar', name: 'Bulbizarre', price: 150, look: '' },
+  { id: 'p-4', kind: 'avatar', name: 'Salamèche', price: 150, look: '' },
+  { id: 'p-7', kind: 'avatar', name: 'Carapuce', price: 150, look: '' },
+  { id: 'p-143', kind: 'avatar', name: 'Ronflex', price: 300, look: '' },
+  { id: 'p-94', kind: 'avatar', name: 'Ectoplasma', price: 350, look: '' },
+  { id: 'p-448', kind: 'avatar', name: 'Lucario', price: 400, look: '' },
+  { id: 'p-6', kind: 'avatar', name: 'Dracaufeu', price: 600, look: '' },
+  { id: 'p-384', kind: 'avatar', name: 'Rayquaza', price: 900, look: '' },
+  { id: 'p-151', kind: 'avatar', name: 'Mew', price: 1200, look: '' },
+  { id: 'p-150', kind: 'avatar', name: 'Mewtwo', price: 1500, look: '' },
   { id: 'a-crown', kind: 'avatar', name: 'Couronne', price: 1000, look: '' },
 ]
 const PRICE = new Map(ITEMS.map((i) => [i.id, i.price]))
 
 export const emptySave = (): Save => ({
   owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
-  best: {}, mastery: {}, adventure: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', back: 'uni', nick: '', lang: 'fr', lookAt: 0,
+  best: {}, mastery: {}, adventure: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', back: 'uni', deco: 'aucune', win: 'aucun', nick: '', lang: 'fr', lookAt: 0,
 })
 
 export const coins = (s: Save) => Math.max(0, s.earned + 100 * badgesOf(s.adventure).length - s.owned.reduce((sum, id) => sum + (PRICE.get(id) ?? 0), 0))
@@ -81,7 +107,7 @@ export function merge(a: Save, b: Save): Save {
     owner: a.owner ?? b.owner, xp: Math.max(a.xp, b.xp), earned: Math.max(a.earned, b.earned),
     owned: [...new Set([...a.owned, ...b.owned])], rounds: Math.max(a.rounds, b.rounds),
     right: Math.max(a.right, b.right), asked: Math.max(a.asked, b.asked), best, mastery, adventure,
-    theme: recent.theme, frame: recent.frame, avatar: recent.avatar, back: recent.back, nick: recent.nick, lang: recent.lang, lookAt: recent.lookAt,
+    theme: recent.theme, frame: recent.frame, avatar: recent.avatar, back: recent.back, deco: recent.deco, win: recent.win, nick: recent.nick || a.nick || b.nick, lang: recent.lang, lookAt: recent.lookAt,
   }
 }
 
@@ -89,10 +115,10 @@ export function merge(a: Save, b: Save): Save {
 export function publicStats(s: Save) {
   return {
     name: s.nick, avatar: s.avatar, known: Object.values(s.mastery).filter((m) => m.l >= 4).length, badges: badgesOf(s.adventure).length,
-    rate: s.asked >= 50 ? Math.round((100 * s.right) / s.asked) : 0, updated: Date.now(),
+    rate: s.asked >= 50 ? Math.round((100 * s.right) / s.asked) : 0,
   }
 }
-export const cleanNick = (v: string) => v.replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16)
+export const cleanNick = (v: string) => v.normalize('NFD').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16)
 
 export interface Answer { id: number; points: number; clean: boolean }
 /** Applique une réponse : juste sans aide +1, juste avec aide = stable (au moins 1), raté −2. */

@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "data": "node scripts/build-data.mjs",
-    "android": "node scripts/build-android.mjs"
+    "android": "node scripts/build-android.mjs",
+    "test:rules": "node scripts/test-rules.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",

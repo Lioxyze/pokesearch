@@ -8,7 +8,7 @@ export const BUILD = __BUILD__
 const SITE = 'https://lioxyze.github.io/pokesearch/'
 export const APK_URL = 'https://github.com/Lioxyze/pokesearch/releases/latest/download/PokeSearch.apk'
 export interface Release { build: number; native: number; file: string; sha256: string }
-export type UpdateState = 'none' | 'downloading' | 'apk'
+export type UpdateState = 'none' | 'checking' | 'downloading' | 'apk'
 
 /** 'apk' : la nouvelle version demande des fonctions Android absentes de l'APK installée. */
 export function decide(r: Release, build: number, api: number, failed: string[]): 'none' | 'apk' | 'get' {
@@ -18,14 +18,15 @@ export function decide(r: Release, build: number, api: number, failed: string[])
 
 export async function checkUpdate(isPlaying: () => boolean, onState: (s: UpdateState) => void) {
   if (!Capacitor.isNativePlatform()) return
-  await CapacitorUpdater.notifyAppReady() // sans ce signal, le téléphone revient seul à la version précédente
+  onState('checking')
+  await CapacitorUpdater.notifyAppReady().catch(() => {}) // sans ce signal, le téléphone revient seul à la version précédente
   try {
-    const res = await fetch(`${SITE}update.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) })
-    if (!res.ok) return
+    const res = await fetch(`${SITE}update.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    if (!res.ok) { onState('none'); return }
     const release: Release = await res.json()
     const { bundles } = await CapacitorUpdater.list()
     const what = decide(release, BUILD, native.api, bundles.filter((b) => b.status === 'error').map((b) => b.version))
-    if (what === 'none') return
+    if (what === 'none') { onState('none'); return }
     if (what === 'apk') { onState('apk'); return }
     onState('downloading')
     const bundle = await CapacitorUpdater.download({ url: SITE + release.file, version: String(release.build), checksum: release.sha256 })

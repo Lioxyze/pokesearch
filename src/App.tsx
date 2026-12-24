@@ -9,10 +9,11 @@ import { Quiz, type Mode } from './QuizScreen'
 import { Notebook, Profile, Shop } from './Pages'
 import { Home, Launcher } from './Home'
 import { Boss } from './AdventureView'
+import { Deco } from './Fx'
 import { Emblem } from './Emblem'
 import { Ranking } from './Ranking'
 import { Learn } from './Learn'
-import { Welcome } from './Welcome'
+import { Welcome, NickPrompt } from './Welcome'
 import { bossTeam, isBoss, levelPool, levelStars, zoneOf } from './adventure'
 import { APK_URL, checkUpdate, type UpdateState } from './update'
 
@@ -29,6 +30,10 @@ export const Logo = () => <span className="brand"><img src="./logo.svg" alt="" /
 
 
 export function App() {
+  const [deco, setDeco] = useState('aucune')
+  return <><Deco id={deco} /><Game onDeco={setDeco} /></>
+}
+function Game({ onDeco }: { onDeco: (id: string) => void }) {
   const [save, setSave] = useState(load)
   const [tab, setTab] = useState<Tab>('home')
   const [round, setRound] = useState<Round | null>(null)
@@ -36,7 +41,7 @@ export function App() {
   const [cloudMsg, setCloudMsg] = useState('')
   const saveRef = useRef(save)
   const [setId, setSetId] = useState('g1')
-  const [guest, setGuest] = useState(() => localStorage.getItem('pokesearch:guest') === '1')
+  const [authKnown, setAuthKnown] = useState(false)
   const [launch, setLaunch] = useState<Mode | null>(null)
   const [updating, setUpdating] = useState<UpdateState>('none')
   const playing = useRef(false)
@@ -62,7 +67,7 @@ export function App() {
 
   useEffect(() => {
     let stop = () => {}, dead = false
-    watchPlayer((p) => { setPlayer(p); if (p) void pushCloud(p.uid) })
+    watchPlayer((p) => { setPlayer(p); setAuthKnown(true); if (p) void pushCloud(p.uid) })
       .then((s) => { if (dead) s(); else stop = s }).catch(() => setCloudMsg('Connexion au compte impossible pour le moment.'))
     return () => { dead = true; stop() }
   }, [pushCloud])
@@ -83,6 +88,7 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', h)
   }, [player, pushCloud])
 
+  useEffect(() => onDeco(save.deco), [save.deco, onDeco])
   useEffect(() => { document.documentElement.dataset.theme = save.theme; document.documentElement.className = `back-${save.back}` }, [save.theme, save.back])
   useEffect(() => { window.scrollTo(0, 0) }, [tab, round])
 
@@ -147,10 +153,10 @@ export function App() {
       </header>
       <main>
         {updating === 'apk' && <a className="notice" href={APK_URL}>Une nouvelle version de l’appli est disponible. Touche ici pour l’installer.</a>}
-        {tab === 'home' && <Home save={save} setId={setId} onSet={(id) => { setSetId(id); setLaunch('name') }} onMode={setLaunch}
+        {tab === 'home' && <Home save={save} update={update} setId={setId} onSet={(id) => { setSetId(id); setLaunch('name') }} onMode={setLaunch}
           onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} onLevel={(n) => startLevel(n)} onRanking={() => setTab('ranking')} />}
         {tab === 'ranking' && <Ranking save={save} update={update} player={player} cloudReady={cloudReady} message={cloudMsg} onSignIn={login} />}
-        {tab === 'notebook' && <Notebook save={save} />}
+        {tab === 'notebook' && <Notebook save={save} update={update} />}
         {tab === 'shop' && <Shop save={save} update={update} />}
         {tab === 'profile' && (
           <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg} onRanking={() => setTab('ranking')}
@@ -169,8 +175,9 @@ export function App() {
         <button className="play" aria-label="Lancer un quiz" onClick={() => setLaunch('name')}><Icon d="M8 5l11 7-11 7z" /></button>
       </div>
       {launch && <Launcher save={save} setId={setId} mode={launch} onStart={start} onClose={() => setLaunch(null)} />}
-      {cloudReady && !guest && !player && !save.owner && <Welcome message={cloudMsg} onSignIn={login} onGuest={() => { localStorage.setItem('pokesearch:guest', '1'); setGuest(true); setCloudMsg('') }} />}
-      {updating === 'downloading' && <div className="updating" role="status"><img src="./logo.svg" alt="" /><b>Mise à jour…</b><p>Quelques secondes et c’est prêt.</p></div>}
+      {cloudReady && (authKnown ? !player : !save.owner) && <Welcome message={cloudMsg} onSignIn={login} />}
+      {player && !save.nick && <NickPrompt save={save} update={update} player={player} ready={save.owner === player.uid} message={cloudMsg} onRetry={() => void pushCloud(player.uid)} />}
+      {(updating === 'downloading' || updating === 'checking') && <div className="updating" role="status"><img src="./logo.svg" alt="" /><b>{updating === 'checking' ? 'Recherche de mise à jour…' : 'Installation de la mise à jour…'}</b></div>}
     </div>
   )
 }

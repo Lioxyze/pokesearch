@@ -1,5 +1,6 @@
 import { ITEMS } from './save'
 import { ZONES } from './adventure'
+import { artUrl } from './data'
 
 /** Emblèmes et badges dessinés pour PokéSearch, dans le trait du logo. */
 export function polygon(points: number, inner: number, r: number, c = 32) {
@@ -22,6 +23,7 @@ const ART: Record<string, [string, React.ReactNode]> = {
   'a-crown': ['#ffc4d4', <><path d="M12 47l-3-26 13 10 10-18 10 18 13-10-3 26z" fill="#f2c33f" /><path d="M12 47h40v6H12z" fill="#e59a2f" /><circle cx="32" cy="38" r="4" fill="#ff7fa3" /></>],
 }
 export function Emblem({ id }: { id: string }) {
+  if (id.startsWith('p-')) return <img className="mon" src={artUrl(Number(id.slice(2)))} alt="" draggable={false} />
   const [bg, art] = ART[id] ?? ART['a-smile']
   return <svg className="emblem" viewBox="0 0 64 64" role="img" aria-label={ITEMS.find((i) => i.id === id)?.name}><circle className="flat" cx="32" cy="32" r="32" fill={bg} />{art}</svg>
 }

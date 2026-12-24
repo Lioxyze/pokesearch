@@ -61,11 +61,30 @@ export async function sync(uid: string, local: Save): Promise<Save> {
 
 export type RankKey = 'known' | 'rate' | 'badges'
 export interface Rank { uid: string; name: string; avatar: string; known: number; rate: number; badges: number }
-/** Met à jour la ligne du joueur au classement, ou la retire s'il n'a plus de pseudo. */
+export class NickTaken extends Error {}
+/** Vitesse maximale acceptée par firestore.rules ; le reste est publié plus tard. 10 s de marge entre les horloges. */
+export function humanPace(now: { known: number; badges: number }, old: { known: number; badges: number } | null, ms: number) {
+  if (!old) return { known: Math.min(now.known, 150), badges: Math.min(now.badges, 2) }
+  const t = Math.max(0, ms - 10_000)
+  return { known: Math.min(now.known, old.known + 5 + Math.floor(t / 8000)), badges: Math.min(now.badges, old.badges + 1 + Math.floor(t / 300_000)) }
+}
+/** Réserve le pseudo et met à jour la ligne du joueur ; sans pseudo, la retire et libère l'ancien. */
 export async function publish(uid: string, s: Save) {
   const { fs, db } = await cloud()
-  const ref = fs.doc(db, 'players', uid)
-  if (s.nick) await fs.setDoc(ref, publicStats(s)); else await fs.deleteDoc(ref)
+  await publishTo(fs, db, uid, s)
+}
+export async function publishTo(fs: typeof import('firebase/firestore/lite'), db: import('firebase/firestore/lite').Firestore, uid: string, s: Save) {
+  const me = fs.doc(db, 'players', uid), nick = (n: string) => fs.doc(db, 'nicks', n.toLowerCase())
+  await fs.runTransaction(db, async (tx) => {
+    const mine = await tx.get(me), old = mine.exists() ? mine.data() : null
+    const claim = s.nick ? await tx.get(nick(s.nick)) : null
+    if (claim?.exists() && claim.data().uid !== uid) throw new NickTaken()
+    if (old && old.name.toLowerCase() !== s.nick.toLowerCase()) tx.delete(nick(old.name))
+    if (!s.nick) { if (old) tx.delete(me); return }
+    if (!claim!.exists()) tx.set(nick(s.nick), { uid })
+    const stats = publicStats(s), pace = humanPace(stats, old as Rank | null, old ? Date.now() - old.updated.toMillis() : 0)
+    tx.set(me, { ...stats, ...pace, updated: fs.serverTimestamp() })
+  })
 }
 export async function ranking(key: RankKey): Promise<Rank[]> {
   const { fs, db } = await cloud()

@@ -6,11 +6,12 @@ import type { Player } from './cloud'
 import { BUILD } from './update'
 import { ZONES, badgesOf } from './adventure'
 import { Badge, Emblem } from './Emblem'
+import { FxIcon } from './Fx'
 import { Buddy, Card, Pic, typeColor } from './QuizScreen'
 
 type Update = (fn: (s: Save) => Save) => void
 
-export function Notebook({ save }: { save: Save }) {
+export function Notebook({ save, update }: { save: Save; update: Update }) {
   const [setId, setSetId] = useState('g1')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<Species | null>(null)
@@ -34,7 +35,7 @@ export function Notebook({ save }: { save: Save }) {
           </button></li>
         ))}
       </ul>
-      {open && <Sheet species={open} save={save} onPick={setOpen} onClose={() => setOpen(null)} />}
+      {open && <Sheet species={open} save={save} update={update} onPick={setOpen} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -42,7 +43,8 @@ export function Notebook({ save }: { save: Save }) {
 const Dots = ({ level }: { level: number }) =>
   <span className="dots" role="img" aria-label={`Maîtrise ${level} sur 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= level ? 'on' : ''} />)}</span>
 
-export function Sheet({ species, save, onPick, onClose }: { species: Species; save: Save; onPick: (s: Species) => void; onClose: () => void }) {
+export function Sheet({ species, save, update, onPick, onClose }: { species: Species; save: Save; update: Update; onPick: (s: Species) => void; onClose: () => void }) {
+  const avatar = `p-${species.id}`
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   const family = familyOf(species.id)
@@ -59,13 +61,16 @@ export function Sheet({ species, save, onPick, onClose }: { species: Species; sa
               <div>{stage.map((s) => <button key={s.id} aria-current={s.id === species.id || undefined} onClick={() => onPick(s)}><Pic src={thumbUrl(s.id)} alt="" />{s[save.lang]}</button>)}</div>
             </div>))}</div>
         ) : <p>Il n’a aucune évolution.</p>}
+        {save.avatar === avatar ? <p>C’est ton avatar.</p> : (save.mastery[species.id]?.l ?? 0) >= 4 || save.owned.includes(avatar)
+          ? <button className="ghost" onClick={() => update((s) => ({ ...s, avatar, lookAt: Date.now() }))}>Mettre en avatar</button>
+          : <p>Apprends-le (4 points) pour le mettre en avatar.</p>}
         <button className="primary" onClick={() => ref.current?.close()}>Fermer</button>
       </div>
     </dialog>
   )
 }
 
-const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs'], ['back', 'Décors'], ['frame', 'Cadres de cartes'], ['avatar', 'Emblèmes']]
+const KINDS: [Item['kind'], string][] = [['theme', 'Couleurs'], ['deco', 'Ambiances'], ['win', 'Effets de victoire'], ['back', 'Décors'], ['frame', 'Cadres de cartes'], ['avatar', 'Avatars']]
 export function Shop({ save, update }: { save: Save; update: Update }) {
   const purse = coins(save)
   return (
@@ -74,14 +79,14 @@ export function Shop({ save, update }: { save: Save; update: Update }) {
       {KINDS.map(([kind, title]) => (
         <section key={kind}><h2>{title}</h2><div className="shop">
           {ITEMS.filter((i) => i.kind === kind).map((i) => {
-            const owned = save.owned.includes(i.id), used = save[kind] === i.id
+            const owned = !i.price || save.owned.includes(i.id), used = save[kind] === i.id
             return (
               <button key={i.id} disabled={used || (!owned && purse < i.price)} className={used ? 'used' : ''}
                 onClick={() => update((s) => {
-                  if (!s.owned.includes(i.id) && coins(s) < i.price) return s
+                  if (i.price && !s.owned.includes(i.id) && coins(s) < i.price) return s
                   return { ...s, owned: [...new Set([...s.owned, i.id])], [kind]: i.id, lookAt: Date.now() }
                 })}>
-                {kind === 'theme' ? <span className="swatch" style={{ background: i.look }} /> : kind === 'back' ? <span className={`swatch back-${i.id}`} /> : kind === 'frame' ? <span className={`swatch frame-${i.id}`} /> : <span className="emoji"><Emblem id={i.id} /></span>}
+                {kind === 'theme' ? <span className="swatch" style={{ background: i.look }} /> : kind === 'deco' || kind === 'win' ? <span className="fxicon"><FxIcon id={i.id} /></span> : kind === 'back' ? <span className={`swatch back-${i.id}`} /> : kind === 'frame' ? <span className={`swatch frame-${i.id}`} /> : <span className="emoji"><Emblem id={i.id} /></span>}
                 <b>{i.name}</b><span>{used ? 'Utilisé' : owned ? 'Utiliser' : `${i.price} pièces`}</span>
               </button>
             )
@@ -99,7 +104,7 @@ export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, 
   const known = Object.values(save.mastery).filter((m) => m.l >= 4).length
   return (
     <>
-      <div className="me"><span className="ava"><Emblem id={save.avatar} /></span><div><h1>{player?.name ?? 'Joueur invité'}</h1><p>Niveau {l.level}</p></div><Buddy id={143} /></div>
+      <div className="me"><span className="ava"><Emblem id={save.avatar} /></span><div><h1>{save.nick || player?.name || 'Joueur invité'}</h1><p>Niveau {l.level}</p></div><Buddy id={143} /></div>
       <i className="bar thick"><i style={{ width: `${(100 * l.into) / l.need}%` }} /></i>
       <p className="soft">{l.into} / {l.need} XP</p>
       <dl className="stats">

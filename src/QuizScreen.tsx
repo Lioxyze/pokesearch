@@ -4,6 +4,7 @@ import { check, evoQuestion, hintOrder, nameScore, slots, startingHints } from '
 import type { Answer, Save } from './save'
 import { isBoss, levelStars } from './adventure'
 import { Stars } from './AdventureView'
+import { Burst } from './Fx'
 
 export type Mode = 'name' | 'evo'
 interface Props {
@@ -81,6 +82,9 @@ export function Quiz({ set, mode, questions, save, onAnswer, onDone, onQuit, onR
 
 interface QProps { subject: Species; pool: Species[]; save: Save; last?: Answer; answer: (a: Answer) => void; next: () => void; onMiss?: () => void }
 
+// Anti-triche : une réponse compte seulement si elle vient d'un vrai geste, à une vitesse humaine.
+const isHuman = (e: Event, shownAt: number, min: number) => e.isTrusted && !navigator.webdriver && performance.now() - shownAt > min
+
 export function NameQuestion({ subject, save, last, answer, next, onMiss }: QProps) {
   const name = subject[save.lang]
   const order = useMemo(() => hintOrder(name), [name])
@@ -89,9 +93,12 @@ export function NameQuestion({ subject, save, last, answer, next, onMiss }: QPro
   const [guess, setGuess] = useState('')
   const [msg, setMsg] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  const shownAt = useRef(performance.now())
+  const typed = useRef(true)
 
   const submit = () => {
     if (!guess.trim()) return
+    if (!typed.current) { typed.current = true; setGuess(''); setMsg('Trop rapide ! Écris le nom toi-même.'); return }
     const v = check(guess, name)
     if (v === 'ok') return answer({ id: subject.id, points: nameScore(order.length, revealed), clean: revealed === start })
     if (v !== 'close') onMiss?.()
@@ -112,9 +119,11 @@ export function NameQuestion({ subject, save, last, answer, next, onMiss }: QPro
         aria-label={word.map((s) => (s.shown ? s.char : '_')).join(' ')}>
         {word.map((s, i) => <span key={i} className={s.shown ? 'on' : ''}>{s.shown ? s.char : ''}</span>)}
       </p>
+      {!!last?.points && <Burst id={save.win} />}
       {last ? <Outcome last={last} next={next} text={last.points ? (onMiss ? 'K.O. !' : `Bien joué ! +${last.points}`) : 'Il reviendra bientôt.'} /> : (
         <form onSubmit={(e) => { e.preventDefault(); submit() }}>
-          <input ref={input} value={guess} onChange={(e) => { setGuess(e.target.value); setMsg('') }} placeholder="Son nom…" aria-label="Nom du Pokémon"
+          <input ref={input} value={guess} onChange={(e) => { typed.current = isHuman(e.nativeEvent, shownAt.current, 700); setGuess(e.target.value); setMsg('') }}
+            onPaste={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()} placeholder="Son nom…" aria-label="Nom du Pokémon"
             autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false} enterKeyHint="done" />
           <button className="primary" disabled={!guess.trim()}>Valider</button>
           <button type="button" className="ghost" onClick={hint}>
@@ -130,6 +139,7 @@ export function NameQuestion({ subject, save, last, answer, next, onMiss }: QPro
 function EvoQuestionView({ subject, pool, save, last, answer, next }: QProps) {
   const q = useMemo(() => evoQuestion(subject, pool), [subject, pool])
   const [chosen, setChosen] = useState<number | null>(null)
+  const shownAt = useRef(performance.now())
   const label = (s: Species | null) => (s ? s[save.lang] : 'Il n’évolue pas')
   const name = subject[save.lang]
   return (
@@ -139,12 +149,13 @@ function EvoQuestionView({ subject, pool, save, last, answer, next }: QProps) {
       <div className="choices">
         {q.choices.map((c, i) => (
           <button key={c?.id ?? 'none'} style={c ? typeColor(c) : undefined} disabled={!!last} className={last ? (c === q.answer ? 'good' : i === chosen ? 'bad' : 'dim') : ''}
-            onClick={() => { setChosen(i); const ok = c === q.answer; answer({ id: subject.id, points: ok ? 100 : 0, clean: ok }) }}>
+            onClick={(e) => { if (!isHuman(e.nativeEvent, shownAt.current, 300)) return; setChosen(i); const ok = c === q.answer; answer({ id: subject.id, points: ok ? 100 : 0, clean: ok }) }}>
             {c ? <Pic src={artUrl(c.id)} alt="" /> : <span className="stop" aria-hidden="true">Fin</span>}
             <b>{label(c)}</b>
           </button>
         ))}
       </div>
+      {!!last?.points && <Burst id={save.win} />}
       {last && <Outcome last={last} next={next} text={last.points ? 'Exact ! +100' : `La bonne réponse : ${label(q.answer)}.`} />}
     </>
   )
