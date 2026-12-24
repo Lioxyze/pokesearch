@@ -195,7 +195,12 @@ export function applyAnswer(s: Save, a: Answer, now = Date.now()): Save {
 
 const KEY = 'pokesearch:save'
 const OLD_KEY = 'kileki:save' // premier nom de l’appli : la progression déjà faite est reprise
+/** Complète une sauvegarde plus ancienne, y compris dans ses sous-parties : un champ absent ne doit jamais bloquer l'appli. */
+export function hydrate(raw: Partial<Save> | null): Save {
+  const d = emptySave(), s = { ...d, ...raw }
+  return { ...s, gift: { ...d.gift, ...s.gift }, day: { ...d.day, ...s.day }, streak: { ...d.streak, ...s.streak } }
+}
 export function load(): Save {
-  try { return { ...emptySave(), ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}') } } catch { return emptySave() }
+  try { return hydrate(JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}')) } catch { return emptySave() }
 }
 export function store(s: Save) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* stockage plein ou bloqué */ } }

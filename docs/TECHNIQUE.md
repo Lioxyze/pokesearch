@@ -38,7 +38,7 @@ Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seuleme
 - **Remise à zéro :** écrire une sauvegarde vide avec `epoch` augmenté de 1. Une simple suppression serait annulée par la fusion avec un autre appareil. Pour un joueur, passer par la page Admin : elle augmente `resets`, que l'appli transforme en `epoch` (`applyReset`).
 - Envoi 3 s après un changement et quand l'appli passe en arrière-plan.
 - Les pièces ne sont pas stockées : gains + cadeaux + 100 par badge + succès − prix des objets possédés. Changer un prix change donc le solde des joueurs.
-- Pour un nouveau champ : l'ajouter à `Save`, `emptySave` et `merge`.
+- Pour un nouveau champ : l'ajouter à `Save`, `emptySave` et `merge`, et à `hydrate` s'il est dans un sous-objet. Sans cela, une sauvegarde ancienne bloque l'appli sur un écran vide (c'est arrivé le 24/12/2026).
 
 ## Firestore (`firebase/firestore.rules`)
 | Collection | Contenu | Accès |

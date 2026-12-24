@@ -5,7 +5,7 @@ import { LEVELS, ZONES, bossTeam, isBoss, isOpen, levelPool, zonePool } from './
 import { humanPace } from './cloud'
 import { decide } from './update'
 import { ACHIEVEMENTS, dayKey, finishRound, questsOf, settle, streakNow } from './achievements'
-import { ITEMS, applyReset, emptyGift, giftNews, myBadges, owns, xpOf, applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
+import { type Save, ITEMS, hydrate, applyReset, emptyGift, giftNews, myBadges, owns, xpOf, applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
 
 describe('données', () => {
   it('151 premiers et ensembles non vides', () => {
@@ -109,6 +109,16 @@ it('admin : badge offert, remise à zéro appliquée une seule fois partout', ()
   expect(applyReset({ ...zero, xp: 5 }, order).xp).toBe(5)
   expect(merge(s, zero).xp).toBe(0) // un autre téléphone ne ramène pas l'ancienne partie
   expect(applyReset(s, { ...order, keepNick: false }).nick).toBe('')
+})
+it('une sauvegarde ancienne ou incomplète s’ouvre toujours', () => {
+  const { gift: _g, day: _d, streak: _s, done: _o, friends: _f, show: _h, ...v13 } = { ...emptySave(), xp: 480 }
+  const half = { ...v13, gift: { coins: 5, xp: 0, shop: true, levels: false, items: [] } } as unknown as Save
+  for (const raw of [v13, half, {}, null]) {
+    const s = hydrate(raw as Partial<Save>)
+    expect(myBadges(s)).toEqual([]); expect(coins(s)).toBeGreaterThanOrEqual(0)
+    expect(settle(merge(s, emptySave())).won).toEqual([]); expect(publicStats(s).ach).toBe(0)
+  }
+  expect(hydrate(half)).toMatchObject({ xp: 480, gift: { coins: 5, shop: true, badges: [] } })
 })
 describe('succès et quêtes', () => {
   const T = new Date(2026, 5, 10, 12).getTime(), DAY = 864e5

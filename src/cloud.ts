@@ -2,7 +2,7 @@
 import { Capacitor } from '@capacitor/core'
 import type { FirebaseOptions } from 'firebase/app'
 import rawConfig from './firebase-config.json'
-import { applyReset, emptyGift, emptySave, merge, publicStats, type Gift, type PublicStats, type Save } from './save'
+import { applyReset, emptyGift, emptySave, hydrate, merge, publicStats, type Gift, type PublicStats, type Save } from './save'
 
 const config = rawConfig as FirebaseOptions | null
 export const cloudReady = config !== null
@@ -59,7 +59,7 @@ export async function syncTo(fs: Fs, db: Db, uid: string, local: Save): Promise<
   if (gift.banned) return { ...mine, owner: uid, gift }
   return fs.runTransaction(db, async (tx) => {
     const snap = await tx.get(ref)
-    const remote: Save | null = snap.exists() ? { ...emptySave(), ...JSON.parse(snap.data().json) } : null
+    const remote: Save | null = snap.exists() ? hydrate(JSON.parse(snap.data().json)) : null
     const merged = { ...applyReset(remote ? merge(mine, remote) : mine, gift), owner: uid, gift }
     tx.set(ref, { json: JSON.stringify(merged), updated: Date.now() })
     return merged
