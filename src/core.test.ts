@@ -83,6 +83,10 @@ describe('aventure', () => {
     expect(coins(m)).toBe(100)
   })
 })
+it('remise à zéro : l’ancienne partie ne revient pas', () => {
+  const old = { ...emptySave(), owner: 'u', xp: 480, earned: 900, nick: 'Lioxys', adventure: { 1: 3 }, lookAt: 9 }, fresh = { ...emptySave(), owner: 'u', epoch: 1 }
+  for (const m of [merge(old, fresh), merge(fresh, old)]) expect(m).toEqual({ ...fresh, nick: 'Lioxys' })
+})
 describe('progression', () => {
   it('tirage sans doublon', () => expect(new Set(pick(SETS[0].pool, 151, () => 5)).size).toBe(151))
   it('niveaux', () => { expect(levelOf(0).level).toBe(1); expect(levelOf(100).level).toBe(2); expect(levelOf(299).into).toBe(199) })

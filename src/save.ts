@@ -3,6 +3,7 @@ import { badgesOf, type Progress } from './adventure'
 
 export interface Mastery { l: number; t: number } // niveau 0 à 5, date du dernier essai
 export interface Save {
+  epoch: number // +1 à chaque remise à zéro : la partie la plus récente remplace alors l'ancienne sur tous les appareils
   owner: string | null // compte Google auquel appartient cette progression
   xp: number
   earned: number // pièces gagnées au total ; le solde se déduit des achats
@@ -80,7 +81,7 @@ export const ITEMS: Item[] = [
 const PRICE = new Map(ITEMS.map((i) => [i.id, i.price]))
 
 export const emptySave = (): Save => ({
-  owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
+  epoch: 0, owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
   best: {}, mastery: {}, adventure: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', back: 'uni', deco: 'aucune', win: 'aucun', nick: '', lang: 'fr', lookAt: 0,
 })
 
@@ -95,6 +96,10 @@ export function levelOf(xp: number) {
 
 /** Fusionne deux appareils sans jamais faire reculer la progression. */
 export function merge(a: Save, b: Save): Save {
+  if (a.epoch !== b.epoch) {
+    const [now, old] = a.epoch > b.epoch ? [a, b] : [b, a]
+    return { ...now, owner: a.owner ?? b.owner, nick: now.nick || old.nick }
+  }
   const recent = a.lookAt >= b.lookAt ? a : b
   const best = { ...a.best }
   for (const [k, v] of Object.entries(b.best)) best[k] = Math.max(best[k] ?? 0, v)
