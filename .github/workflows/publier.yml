@@ -22,7 +22,8 @@ jobs:
           BUILD=$(git rev-list --count HEAD)
           (cd dist && zip -qr "../app-$BUILD.zip" .)
           mv "app-$BUILD.zip" dist/
-          printf '{"build":%s,"native":%s,"file":"app-%s.zip","sha256":"%s"}\n' "$BUILD" "$(node -p "require('./src/native.json').api")" "$BUILD" "$(sha256sum "dist/app-$BUILD.zip" | cut -d' ' -f1)" > dist/update.json
+          # native reste à 1 : les applis 1.3 et 1.4 s'arrêteraient de se mettre à jour.
+          printf '{"build":%s,"native":1,"file":"app-%s.zip","sha256":"%s","apk":%s}\n' "$BUILD" "$BUILD" "$(sha256sum "dist/app-$BUILD.zip" | cut -d' ' -f1)" "$(node -p "JSON.stringify(require('./apk.json'))")" > dist/update.json
           cat dist/update.json
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }

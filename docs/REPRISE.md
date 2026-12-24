@@ -47,15 +47,17 @@ java -jar .tools/sdk/build-tools/36.0.0/lib/apksigner.jar verify --print-certs r
 ```
 Publier :
 ```
-gh release create vX.Y.Z release/PokeSearch.apk --title "PokéSearch X.Y.Z" --notes "…"
+gh release create vX.Y.Z release/PokeSearch.apk --target main --title "PokéSearch X.Y.Z" --notes "…"
 ```
 Le nom `PokeSearch.apk` ne doit pas changer : le site, l'appli et la documentation pointent dessus.
+
+Puis seulement pousser `apk.json` avec le code : c'est lui qui annonce la nouvelle APK aux applis installées. L'étiquette doit être `v` + la `version` de `package.json`. Ne pas refaire l'APK après l'avoir publiée, son empreinte changerait.
 
 ## Si la clé est perdue
 Les applis installées continuent de marcher et de se mettre à jour par le site. Pour une nouvelle APK :
 1. `npm run android -- --nouvelle-cle`
 2. Ajouter la nouvelle empreinte SHA-1 dans la console Firebase (application Android), sinon la connexion Google échoue.
-3. Augmenter `api` dans `src/native.json` et publier : les joueurs devront désinstaller puis réinstaller. Leur progression revient avec leur compte Google.
+3. Augmenter `version`, publier l'APK puis `apk.json`. Android refusera de l'installer par-dessus l'ancienne : les joueurs devront désinstaller puis réinstaller. Leur progression revient avec leur compte Google.
 4. Mettre à jour l'empreinte dans ce fichier et sauvegarder la nouvelle clé.
 
 ## Tests des règles Firestore

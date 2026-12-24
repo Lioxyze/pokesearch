@@ -1,7 +1,7 @@
 // Rappels du Pokémon mystère, programmés sur le téléphone : aucun serveur, donc rien sur le site.
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { upcomingSlots } from './mystery'
+import { reminderTimes } from './mystery'
 
 export const canNotify = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('LocalNotifications')
 const KEY = 'pokesearch:notif', TAP = 'pokesearch:tap'
@@ -9,18 +9,23 @@ const KEY = 'pokesearch:notif', TAP = 'pokesearch:tap'
 export const notifyChoice = () => localStorage.getItem(KEY) as 'on' | 'off' | null
 const TEXTS = ['Devine son nom, tes gains sont doublés !', 'Tu te souviens de celui-là ?', 'Un Pokémon t’attend. Tu connais son nom ?', 'Ta petite quête est prête, gains doublés !']
 
-/** Programme dix jours d'avance, refaits à chaque ouverture : un joueur parti n'est plus dérangé ensuite. */
-export async function planNotifications() {
+const BACK = ['Ça fait un moment ! Tu le reconnais encore ?', 'Tes Pokémon t’attendent. Tu connais celui-là ?', 'Reviens deviner son nom, gains doublés !']
+const COUNT = 16
+
+/** Refait à chaque ouverture et à chaque sortie de l'appli : les heures partent toujours de la dernière visite. */
+export async function planNotifications(mystery: string) {
   if (!canNotify || notifyChoice() !== 'on') return
-  const { notifications: old } = await LocalNotifications.getPending()
-  if (old.length) await LocalNotifications.cancel({ notifications: old.map(({ id }) => ({ id })) })
+  const now = Date.now()
   await LocalNotifications.createChannel({ id: 'mystere', name: 'Pokémon mystère', importance: 3 })
+  // Mêmes numéros à chaque fois : les nouveaux rappels remplacent les anciens, sans moment où il n'y en a plus.
   // Alarme non exacte : l'exacte ferait ouvrir les réglages d'Android à chaque lancement. Quelques minutes de décalage possibles.
   await LocalNotifications.schedule({
-    notifications: upcomingSlots(Date.now(), 30).map((at, i) => ({ id: i + 1, isExactNotification: false, channelId: 'mystere', title: 'Pokémon mystère', body: TEXTS[i % TEXTS.length], schedule: { at: new Date(at), allowWhileIdle: true } })),
+    notifications: reminderTimes(now, mystery, COUNT).map((at, i) => ({ id: i + 1, isExactNotification: false, channelId: 'mystere', title: 'Pokémon mystère', body: at - now > 48 * 3600_000 ? BACK[i % BACK.length] : TEXTS[i % TEXTS.length], schedule: { at: new Date(at), allowWhileIdle: true } })),
   })
+  const old = (await LocalNotifications.getPending()).notifications.filter((x) => x.id > COUNT) // la version 1.4 en programmait 30
+  if (old.length) await LocalNotifications.cancel({ notifications: old.map(({ id }) => ({ id })) })
 }
-export async function setNotify(on: boolean): Promise<boolean> {
+export async function setNotify(on: boolean, mystery: string): Promise<boolean> {
   if (!on) {
     localStorage.setItem(KEY, 'off')
     const { notifications } = await LocalNotifications.getPending()
@@ -29,7 +34,7 @@ export async function setNotify(on: boolean): Promise<boolean> {
   }
   const ok = (await LocalNotifications.requestPermissions()).display === 'granted'
   localStorage.setItem(KEY, ok ? 'on' : 'off')
-  if (ok) await planNotifications()
+  if (ok) await planNotifications(mystery)
   return ok
 }
 export const clearDelivered = () => { if (canNotify) void LocalNotifications.removeAllDeliveredNotifications().catch(() => {}) }

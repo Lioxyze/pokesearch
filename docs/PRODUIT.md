@@ -8,7 +8,8 @@
 - **Aventure :** 14 zones de 10 niveaux, des Pokémon connus aux moins connus, chacun une seule fois. Découverte des 8 ou 9 cartes, puis quiz. 50 % pour passer ; étoiles à 50, 75 et 95 %.
 - **Arène (niveau 10) :** 6 Pokémon de la zone, le champion en dernier. 5 cœurs ; une erreur ou une lettre coûte un cœur, une faute de frappe non. Un nom entièrement montré ne met pas K.O. : le Pokémon revient à la fin.
 - **Succès :** 71, avec un gain de pièces unique. Seul ce que le joueur gagne lui-même compte, jamais un cadeau de l'admin.
-- **Pokémon mystère :** un à 9 h, 14 h et 19 h (toutes les 5 heures, jamais la nuit). Bonus de 40 pièces et 80 XP en plus des gains normaux, doublé en venant de la notification. Choisi parmi les 151 premiers et ceux déjà rencontrés.
+- **Pokémon mystère :** le suivant est prêt deux heures après le dernier. Bonus de 40 pièces et 80 XP en plus des gains normaux, doublé en venant de la notification. Choisi parmi les 151 premiers et ceux déjà rencontrés.
+- **Notifications (demande du propriétaire) :** heures au hasard, comptées depuis la dernière ouverture : la première 2 h à 3 h 30 après, puis environ trois par jour, entre 9 h et 21 h. Après deux jours d'absence, une par jour ; après une semaine, une tous les trois jours, pendant environ un mois.
 - **Missions :** trois par jour, par semaine (lundi) et par mois, les mêmes pour tous, d'après la date du téléphone. Gains versés tout seuls.
 - **Cadeau de connexion :** à récupérer chaque jour, 7 cases (20 à 200 pièces). Un jour manqué ne fait rien perdre.
 - **À revoir :** révision espacée. Un nom revient après 0, 1, 2, 4, 7 ou 21 jours selon sa maîtrise.
@@ -37,7 +38,8 @@ L'ordre des Pokémon « connus » est un choix fait à la main (listes `STARS` e
 | 1.2 | Style nuit, petits Pokémon, mises à jour automatiques | « J'aime beaucoup », logo apprécié, smileys à enlever |
 | 1.3 | Aventure, découverte, badges, classement, pseudos, anti-triche, boutique agrandie | Bien reçu, « pas trop mal » |
 | 1.3, mise à jour du 24/12/2026 | Admin, succès, quêtes, amis, profils, logo cliquable vers l'accueil | Veut la suite |
-| 1.4 | Pokémon mystère et notifications, missions, cadeau de connexion, révision, silhouettes, 60 secondes, défis | Pas encore donné |
+| 1.4 | Pokémon mystère et notifications, missions, cadeau de connexion, révision, silhouettes, 60 secondes, défis | Ne veut plus réinstaller d'APK à la main ; veut des notifications à heures aléatoires |
+| 1.5 | Installation des nouvelles APK par un bouton dans l'appli, notifications aléatoires | Pas encore donné |
 
 ## Idées et demandes
 1. Combats en direct entre amis : les défis à distance sont faits ; le direct demanderait plus.

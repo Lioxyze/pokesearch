@@ -17,12 +17,13 @@ import { Ranking, type Scope } from './Ranking'
 import { Learn } from './Learn'
 import { Missions } from './Success'
 import { finishRound, settle, type Won as Win } from './achievements'
-import { answerMystery, mysteryGain, mysteryMon, mysteryReady, nextHour } from './mystery'
+import { answerMystery, mysteryGain, mysteryMon, mysteryReady, nextTime } from './mystery'
 import { clearDelivered, onNotifyTap, planNotifications, tapDone } from './notify'
 import { Rush } from './Rush'
 import { Banned, Welcome, NickPrompt } from './Welcome'
 import { bossTeam, isBoss, levelPool, levelStars, zoneOf } from './adventure'
-import { APK_URL, checkUpdate, type UpdateState } from './update'
+import { ApkUpdate } from './ApkUpdate'
+import { checkUpdate, type UpdateState } from './update'
 
 type Tab = 'home' | 'ranking' | 'admin' | 'success' | 'notebook' | 'shop' | 'profile'
 interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number; level?: number; learn?: boolean; mystery?: 'app' | 'notif'; duel?: { to: string } | { id: string } }
@@ -117,13 +118,19 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
   }, [player])
 
   // Pokémon mystère : la notification ouvre directement la question, une fois la sauvegarde récupérée.
-  useEffect(() => { void planNotifications().catch(() => {}); return onNotifyTap(() => setTapped(true)) }, [])
+  useEffect(() => {
+    const plan = () => { void planNotifications(saveRef.current.mystery).catch(() => {}) }
+    const leave = () => { if (document.hidden) plan() }
+    plan(); document.addEventListener('visibilitychange', leave)
+    const off = onNotifyTap(() => setTapped(true))
+    return () => { off(); document.removeEventListener('visibilitychange', leave) }
+  }, [])
   const inside = !!player && save.owner === player.uid && !!save.nick && !save.gift.banned
   useEffect(() => {
     if (!tapped || !inside || round) return
     setTapped(false); tapDone(); clearDelivered()
     if (mysteryReady(saveRef.current)) startMystery('notif')
-    else { setTab('home'); setNews(`Pokémon mystère déjà joué. Le prochain arrive à ${nextHour()} h.`) }
+    else { setTab('home'); setNews(`Pokémon mystère déjà joué. Le prochain arrive à ${nextTime(saveRef.current)}.`) }
   })
 
   // Succès et quêtes : vérifiés à chaque changement, annoncés quelques secondes.
@@ -242,7 +249,6 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
         </button>
       </header>
       <main>
-        {updating === 'apk' && <a className="notice" href={APK_URL}>Une nouvelle version de l’appli est disponible. Touche ici pour l’installer.</a>}
         {news && <button className="notice" onClick={() => setNews('')}>{news}</button>}
         {duels > 0 && tab === 'home' && <button className="notice" onClick={() => { setScope('duels'); setTab('ranking') }}>{duels > 1 ? `${duels} défis t’attendent !` : 'Un joueur te défie !'}</button>}
         {tab === 'admin' && admin && player && <Admin player={player} onSent={(uid) => { if (uid === player.uid) void pushCloud(uid) }} />}
@@ -257,7 +263,7 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
         {tab === 'notebook' && <Notebook save={save} update={update} />}
         {tab === 'shop' && <Shop save={save} update={update} />}
         {tab === 'profile' && (
-          <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg} onRanking={() => setTab('ranking')} onSuccess={() => setTab('success')} onShop={() => setTab('shop')} onAdmin={admin ? () => setTab('admin') : undefined}
+          <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg} onRanking={() => setTab('ranking')} onSuccess={() => setTab('success')} onShop={() => setTab('shop')} onUpdate={() => checkUpdate(() => playing.current, setUpdating)} onAdmin={admin ? () => setTab('admin') : undefined}
             onSignIn={login}
             onSignOut={async () => {
               // On envoie d'abord les derniers points, puis l'appareil repart à zéro pour le joueur suivant.
@@ -276,6 +282,7 @@ function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won)
       {cloudReady && (authKnown ? !player : !save.owner) && <Welcome message={cloudMsg} onSignIn={login} />}
       {player && !save.nick && <NickPrompt save={save} update={update} player={player} ready={save.owner === player.uid} message={cloudMsg} onRetry={() => void pushCloud(player.uid)} />}
       {player && save.owner === player.uid && save.gift.banned && <Banned message={cloudMsg} onRetry={() => void pushCloud(player.uid)} />}
+      {updating === 'apk' && <ApkUpdate onLater={() => setUpdating('none')} />}
       {(updating === 'downloading' || updating === 'checking') && <div className="updating" role="status"><img src="./logo.svg" alt="" /><b>{updating === 'checking' ? 'Recherche de mise à jour…' : 'Installation de la mise à jour…'}</b></div>}
     </div>
   )

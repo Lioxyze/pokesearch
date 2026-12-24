@@ -21,7 +21,7 @@ Quiz de fan, gratuit et non officiel, pour apprendre les noms et les évolutions
 
 ## Mises à jour
 Chaque push sur `main` lance les tests puis publie le site (`.github/workflows/publier.yml`). L'appli installée récupère cette version à son prochain lancement.
-Si on ajoute un module Android ou change l'icône : augmenter `api` dans `src/native.json` et `version` dans `package.json`, lancer `npm run android`, publier l'APK, puis pousser. L'ancienne appli proposera alors de l'installer.
+Si on ajoute un module Android ou change l'icône : augmenter `version` dans `package.json`, lancer `npm run android`, publier l'APK, puis pousser avec `apk.json`. L'appli installée proposera la mise à jour avec un bouton.
 
 ## Compte Google (Firebase)
 Mettre la configuration web dans `src/firebase-config.json`, `google-services.json` à la racine, et publier `firebase/firestore.rules`.

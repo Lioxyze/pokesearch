@@ -3,9 +3,9 @@ import { ALL, BY_ID, SETS, evolutionsOf, familyOf } from './data'
 import { check, dueNames, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, startingHints } from './quiz'
 import { LEVELS, ZONES, bossTeam, isBoss, isOpen, levelPool, zonePool } from './adventure'
 import { humanPace } from './cloud'
-import { decide } from './update'
+import { wantsApk, wantsWeb } from './update'
 import { ACHIEVEMENTS, DAILY, PERIODS, canClaim, claimDaily, current, finishRound, periodKey, questsOf, settle, streakNow } from './achievements'
-import { answerMystery, mysteryMon, mysteryReady, slotOf, upcomingSlots } from './mystery'
+import { answerMystery, lastMystery, mysteryMon, mysteryReady, reminderTimes } from './mystery'
 import { type Save, ITEMS, hydrate, applyReset, emptyGift, giftNews, myBadges, owns, xpOf, applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
 
 describe('données', () => {
@@ -50,11 +50,12 @@ describe('évolutions', () => {
 })
 it('mise à jour de l’appli', () => {
   const r = { build: 12, native: 1, file: '', sha256: '' }
-  expect(decide(r, 11, 1, [])).toBe('get')
-  expect(decide(r, 12, 1, [])).toBe('none')
-  expect(decide(r, 13, 1, [])).toBe('none')
-  expect(decide(r, 11, 1, ['12'])).toBe('none') // version qui a planté : pas de boucle
-  expect(decide({ ...r, native: 2 }, 11, 1, [])).toBe('apk')
+  expect([11, 12, 13].map((b) => wantsWeb(r, b, []))).toEqual([true, false, false])
+  expect(wantsWeb(r, 11, ['12'])).toBe(false) // version qui a planté : pas de boucle
+  const apk = { code: 10500, url: '', sha256: '' }
+  expect([10300, 10400, 10500].map((c) => wantsApk({ ...r, apk }, c))).toEqual([true, true, false])
+  expect(wantsApk(r, 10300)).toBe(false)
+  expect(wantsWeb({ ...r, apk }, 11, [])).toBe(true) // une vieille APK reçoit quand même le jeu
 })
 it('classement : pseudo nettoyé, chiffres dans les limites des règles', () => {
   expect(cleanNick(' <Lioxys> é ')).toBe('Lioxyse')
@@ -149,16 +150,29 @@ describe('succès et quêtes', () => {
     for (let i = 1; i <= 7; i++) s = claimDaily(s, T + i * 2 * DAY)
     expect(s.earned).toBe(DAILY.reduce((a, b) => a + b, 0) + DAILY[0])
   })
-  it('Pokémon mystère : un par créneau, doublé par la notification', () => {
-    const at = (h: number, d = 10) => new Date(2026, 5, d, h, 30).getTime()
-    expect([slotOf(at(8)), slotOf(at(9)), slotOf(at(18)), slotOf(at(23))]).toEqual(['2026-06-09-19', '2026-06-10-09', '2026-06-10-14', '2026-06-10-19'])
-    expect(upcomingSlots(at(15), 3).map((x) => new Date(x).getHours())).toEqual([19, 9, 14])
-    expect(mysteryMon(emptySave(), at(10))).toBe(mysteryMon(emptySave(), at(13)))
-    const a = { id: mysteryMon(emptySave(), T).id, points: 100, clean: true }
-    const app = answerMystery(emptySave(), a, false, T), notif = answerMystery(emptySave(), a, true, T)
+  it('Pokémon mystère : prêt deux heures après le dernier, doublé par la notification', () => {
+    const s0 = emptySave(), a = { id: mysteryMon(s0).id, points: 100, clean: true }
+    const app = answerMystery(s0, a, false, T), notif = answerMystery(s0, a, true, T)
     expect([app.earned, notif.earned]).toEqual([45, 85])
-    expect(answerMystery(app, a, true, T)).toBe(app); expect(mysteryReady(app, at(14))).toBe(true); expect(app.week.mystery).toBe(1)
-    expect(answerMystery(emptySave(), { ...a, points: 0, clean: false }, true, T)).toMatchObject({ earned: 0, day: { mystery: 0 } })
+    expect(answerMystery(app, a, true, T)).toBe(app); expect(app.week.mystery).toBe(1)
+    expect([mysteryReady(app, T + 1.9 * 3600_000), mysteryReady(app, T + 2 * 3600_000)]).toEqual([false, true])
+    expect(lastMystery('2026-06-10-09')).toBe(new Date(2026, 5, 10, 9).getTime()) // sauvegarde de la 1.4
+    expect(lastMystery('')).toBe(0)
+    expect(answerMystery(s0, { ...a, points: 0, clean: false }, true, T)).toMatchObject({ earned: 0, day: { mystery: 0 } })
+  })
+  it('rappels : après la dernière ouverture, jamais la nuit, puis de plus en plus rares', () => {
+    const H = 3600_000
+    for (let h = 0; h < 24; h++) for (let k = 0; k < 50; k++) {
+      const now = new Date(2026, 5, 10, h, 7).getTime(), r = reminderTimes(now, '', 16)
+      for (const x of r) { const hour = new Date(x).getHours(); expect(hour).toBeGreaterThanOrEqual(9); expect(hour).toBeLessThan(21) }
+      expect(r[0] - now).toBeGreaterThanOrEqual(2 * H)
+      expect(r.slice(1).every((x, i) => x - r[i] >= 2 * H)).toBe(true) // chaque rappel trouve un mystère prêt
+      if (h === 8) expect(r[0] - now).toBeLessThanOrEqual(3.5 * H)
+      expect(r.some((x) => x - now > 48 * H && x - now < 84 * H)).toBe(true) // relance après deux jours
+      expect(r.at(-1)! - now).toBeGreaterThan(9 * 24 * H)
+    }
+    const now = new Date(2026, 5, 10, 10).getTime()
+    expect(reminderTimes(now, '2026-06-10-12:00', 1)[0]).toBeGreaterThanOrEqual(new Date(2026, 5, 10, 14).getTime())
   })
   it('révision : les noms reviennent de plus en plus tard', () => {
     const m = { 1: { l: 0, t: T }, 2: { l: 2, t: T - 3 * DAY }, 3: { l: 4, t: T - 3 * DAY }, 4: { l: 5, t: T - 30 * DAY } }

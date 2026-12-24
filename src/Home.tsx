@@ -5,7 +5,7 @@ import { Buddy, Card, Pic, type Mode } from './QuizScreen'
 import { Sheet } from './Pages'
 import { Daily, Quests } from './Success'
 import { canClaim, type Won } from './achievements'
-import { mysteryMon, mysteryReady, nextHour } from './mystery'
+import { mysteryMon, mysteryReady, nextTime } from './mystery'
 import { canNotify, notifyChoice, setNotify } from './notify'
 import { dueNames } from './quiz'
 import { AdventureMap } from './AdventureView'
@@ -48,8 +48,8 @@ export function Home({ save, update, setId, onSet, onMode, onReview, onNotebook,
   return (
     <>
       {canClaim(save) && <Daily save={save} update={update} onWon={onWon} />}
-      <button className="banner mystery" disabled={!ready} onClick={onMystery}><span><b>Pokémon mystère</b>{ready ? 'Devine-le : jusqu’à 45 pièces' : `Le prochain arrive à ${nextHour()} h`}</span><span className={ready ? 'who-is' : 'who-is off'}><Buddy id={mysteryMon(save).id} /></span></button>
-      {ask && <div className="confirm"><b>Te prévenir quand il arrive ?</b><p>Une notification à 9 h, 14 h et 19 h. En passant par elle, le bonus est doublé.</p><div className="pair"><button className="ghost" onClick={() => { void setNotify(false); setAsk(false) }}>Non merci</button><button className="primary" onClick={() => { void setNotify(true).catch(() => {}); setAsk(false) }}>Oui</button></div></div>}
+      <button className="banner mystery" disabled={!ready} onClick={onMystery}><span><b>Pokémon mystère</b>{ready ? 'Devine-le : jusqu’à 45 pièces' : `Le prochain arrive à ${nextTime(save)}`}</span><span className={ready ? 'who-is' : 'who-is off'}><Buddy id={mysteryMon(save).id} /></span></button>
+      {ask && <div className="confirm"><b>Te prévenir quand il arrive ?</b><p>Quelques notifications par jour, à des heures surprises, jamais la nuit. En passant par elle, le bonus est doublé.</p><div className="pair"><button className="ghost" onClick={() => { void setNotify(false, save.mystery); setAsk(false) }}>Non merci</button><button className="primary" onClick={() => { void setNotify(true, save.mystery).catch(() => {}); setAsk(false) }}>Oui</button></div></div>}
       <div className="glow" style={{ background: `radial-gradient(closest-side, ${TYPES[star.types[0]][1]}, transparent)` }} />
       <section className="score"><p>{set.title}</p><h1>{known(save, set)}<small> / {set.pool.length}</small></h1><p>appris</p></section>
       <div className="carousel" ref={row} onScroll={onScroll}>

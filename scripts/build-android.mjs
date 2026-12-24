@@ -1,7 +1,7 @@
 // Fabrique release/PokeSearch.apk, signé avec la clé stable de .signing (à sauvegarder : sans elle, plus de mise à jour possible).
 import { execFileSync, execSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..'); process.chdir(root)
 if (!existsSync('.signing/kileki.jks') && !process.argv.includes('--nouvelle-cle')) {
@@ -23,6 +23,10 @@ writeFileSync('android/app/src/main/res/drawable/ic_stat_poke.xml', `<vector xml
   <path android:fillColor="#FFFFFFFF" android:pathData="M12,1l3,8l8,3l-8,3l-3,8l-3,-8l-8,-3l8,-3z"/>
 </vector>
 `)
+// Installateur des mises à jour : nos fichiers Java et sa permission.
+for (const f of readdirSync('native')) copyFileSync(join('native', f), join('android/app/src/main/java/io/github/lioxyze/pokesearch', f))
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8')
+if (!manifest.includes('REQUEST_INSTALL_PACKAGES')) writeFileSync('android/app/src/main/AndroidManifest.xml', manifest.replace('</manifest>', '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>'))
 run('npx cap sync android')
 writeFileSync('android/local.properties', `sdk.dir=${env.ANDROID_HOME.replaceAll('\\', '/')}\n`)
 
@@ -56,4 +60,6 @@ writeFileSync('android/app/build.gradle', g)
 run('.\\gradlew.bat assembleRelease --console=plain -q', resolve('android'))
 mkdirSync('release', { recursive: true })
 copyFileSync('android/app/build/outputs/apk/release/app-release.apk', 'release/PokeSearch.apk')
+// Annonce de cette APK aux applis installées : à pousser seulement après l'avoir publiée sur GitHub.
+writeFileSync('apk.json', JSON.stringify({ code: a * 10000 + b * 100 + c, url: `https://github.com/Lioxyze/pokesearch/releases/download/v${version}/PokeSearch.apk`, sha256: createHash('sha256').update(readFileSync('release/PokeSearch.apk')).digest('hex') }) + '\n')
 console.log('OK release/PokeSearch.apk')

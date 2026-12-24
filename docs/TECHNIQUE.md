@@ -68,16 +68,18 @@ Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seuleme
 - Limites connues : l'heure du téléphone peut être changée pour avancer missions, mystère et cadeau ; fermer l'appli de force permet de rejouer un défi ; une IA qui tape à vitesse humaine passe, et un joueur technique peut modifier sa propre sauvegarde. Seul un serveur l'empêcherait.
 
 ## Notifications
-- Programmées sur le téléphone (`@capacitor/local-notifications`), dix jours d'avance, refaites à chaque ouverture. Aucun serveur : rien sur le site, et impossible de prévenir d'un défi reçu ou d'un cadeau.
+- Programmées sur le téléphone (`@capacitor/local-notifications`), 16 rappels d'avance, refaits à chaque ouverture et à chaque sortie de l'appli (`reminderTimes` dans `src/mystery.ts`). Aucun serveur : rien sur le site, et impossible de prévenir d'un défi reçu ou d'un cadeau.
 - `isExactNotification: false` est voulu : sinon Android ouvre ses réglages à chaque lancement.
 - L'appui est gardé dix minutes dans `localStorage` (`pokesearch:tap`), car une mise à jour peut recharger l'appli.
 
 ## Mises à jour
-1. Push sur `main` : `.github/workflows/publier.yml` teste, construit, crée `app-N.zip` et `update.json` (`build`, `native`, `file`, `sha256`), puis publie le site.
+1. Push sur `main` : `.github/workflows/publier.yml` teste, construit, crée `app-N.zip` et `update.json` (`build`, `native`, `file`, `sha256`, `apk`), puis publie le site.
 2. `N` est le nombre de commits. Ne pas réécrire l'historique de `main` : un nombre plus petit bloquerait les mises à jour.
 3. L'appli compare `N` au sien, télécharge, vérifie l'empreinte et s'installe. Pendant une partie, elle attend l'ouverture suivante.
 4. Si la nouvelle version ne démarre pas, le module revient à la précédente, et cette version n'est plus proposée.
-5. Changement Android : augmenter `version` dans `package.json` et `api` dans `src/native.json`, fabriquer et publier l'APK, **puis** pousser. Les anciennes applis afficheront un lien vers l'APK.
+5. **Changement Android** (module, icône, permission, `native/`) : voir [REPRISE](REPRISE.md). `npm run android` écrit `apk.json` (numéro, adresse, empreinte), repris dans `update.json`. L'appli affiche « Mettre à jour », télécharge l'APK, vérifie l'empreinte et ouvre l'installation (`native/ApkUpdater.java`, `src/ApkUpdate.tsx`). Android exige une confirmation du joueur, et la première fois une autorisation : une appli hors Play Store ne peut pas s'en passer.
+6. Le jeu n'attend jamais l'APK : toute fonction liée à un module doit vérifier `Capacitor.isPluginAvailable`, car de vieilles APK reçoivent le nouveau code.
+7. `native` reste à 1 dans `update.json` : à 2, les APK 1.3 et 1.4 ne recevraient plus rien. Elles n'ont pas l'installateur et affichent un lien, une dernière fois.
 
 Le module `@capgo/capacitor-updater` est utilisé seul : aucun compte ni service Capgo.
 

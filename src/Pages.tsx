@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { ALL, SETS, TYPES, artUrl, familyOf, thumbUrl, type Species } from './data'
 import { normalize } from './quiz'
 import { coins, ITEMS, levelOf, myBadges, owns, publicStats, xpOf, type Item, type Save } from './save'
@@ -102,12 +103,13 @@ export function Shop({ save, update }: { save: Save; update: Update }) {
   )
 }
 
-interface ProfileProps { save: Save; update: Update; player: Player | null; cloudReady: boolean; cloudMsg: string; onSignIn: () => void; onSignOut: () => void; onRanking: () => void; onSuccess: () => void; onShop: () => void; onAdmin?: () => void }
-export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, onSignOut, onRanking, onSuccess, onShop, onAdmin }: ProfileProps) {
+interface ProfileProps { save: Save; update: Update; player: Player | null; cloudReady: boolean; cloudMsg: string; onSignIn: () => void; onSignOut: () => void; onRanking: () => void; onSuccess: () => void; onShop: () => void; onUpdate: () => Promise<void>; onAdmin?: () => void }
+export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, onSignOut, onRanking, onSuccess, onShop, onUpdate, onAdmin }: ProfileProps) {
   const l = levelOf(xpOf(save))
   const badges = myBadges(save)
   const [notif, setNotif] = useState(notifyChoice() === 'on')
   const [refused, setRefused] = useState(false)
+  const [checked, setChecked] = useState(false)
   return (
     <>
       <PlayerCard who={{ ...publicStats(save), name: save.nick || player?.name || 'Joueur invité' }} />
@@ -126,8 +128,9 @@ export function Profile({ save, update, player, cloudReady, cloudMsg, onSignIn, 
           <button className="primary" disabled={!cloudReady} onClick={onSignIn}>Continuer avec Google</button>
           {!cloudReady && <p className="msg">La connexion Google arrive bientôt. En attendant, tout est enregistré sur cet appareil.</p>}</>}
       <p className="msg" role="status">{cloudMsg}</p>
-      {canNotify && <><h2>Notifications</h2><label className="toggle"><input type="checkbox" checked={notif} onChange={(e) => { const on = e.target.checked; setNotif(on); void setNotify(on).then((ok) => { setNotif(ok); setRefused(on && !ok) }).catch(() => setNotif(false)) }} />Pokémon mystère (9 h, 14 h, 19 h)</label>
+      {canNotify && <><h2>Notifications</h2><label className="toggle"><input type="checkbox" checked={notif} onChange={(e) => { const on = e.target.checked; setNotif(on); void setNotify(on, save.mystery).then((ok) => { setNotif(ok); setRefused(on && !ok) }).catch(() => setNotif(false)) }} />Pokémon mystère, à des heures surprises</label>
         {refused && <p className="soft">Ton téléphone bloque les notifications de PokéSearch : autorise-les dans ses réglages.</p>}</>}
+      {Capacitor.isNativePlatform() && <><h2>Mise à jour</h2><button className="ghost" onClick={() => void onUpdate().then(() => setChecked(true))}>Rechercher une mise à jour</button>{checked && <p className="soft">Recherche terminée. Version {BUILD}.</p>}</>}
       <h2>Langue des noms</h2>
       <div className="seg">{(['fr', 'en'] as const).map((x) => <button key={x} aria-pressed={save.lang === x} onClick={() => update((s) => ({ ...s, lang: x, lookAt: Date.now() }))}>{x === 'fr' ? 'Français' : 'Anglais'}</button>)}</div>
       <p className="legal">PokéSearch est un projet de fan, gratuit et non officiel, sans lien avec Nintendo, Creatures, GAME FREAK ou The Pokémon Company. Pokémon et les noms des Pokémon sont leurs marques. Données et images fournies par PokéAPI. Version {BUILD}.</p>
