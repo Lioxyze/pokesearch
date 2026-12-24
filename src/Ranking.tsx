@@ -1,40 +1,59 @@
 import { useEffect, useState } from 'react'
-import { NickTaken, publish, ranking, type Player, type Rank, type RankKey } from './cloud'
+import { NickTaken, playersByUid, publish, ranking, searchPlayers, type Player, type Rank, type RankKey } from './cloud'
 import { cleanNick, type Save } from './save'
 import { Emblem } from './Emblem'
+import { PlayerSheet } from './PlayerCard'
 import { Buddy } from './QuizScreen'
 
 const KEYS: [RankKey, string, (r: Rank) => string][] = [
-  ['known', 'Appris', (r) => `${r.known} Pokémon`], ['rate', 'Réussite', (r) => `${r.rate} %`], ['badges', 'Badges', (r) => `${r.badges} / 14`],
+  ['known', 'Appris', (r) => `${r.known} Pokémon`], ['rate', 'Réussite', (r) => `${r.rate} %`], ['badges', 'Badges', (r) => `${r.badges} / 14`], ['ach', 'Succès', (r) => `${r.ach ?? 0} succès`],
 ]
+const MAX_FRIENDS = 50
 interface Props { save: Save; update: (fn: (s: Save) => Save) => void; player: Player | null; cloudReady: boolean; message: string; onSignIn: () => void }
 export function Ranking({ save, update, player, cloudReady, message, onSignIn }: Props) {
   const [key, setKey] = useState<RankKey>('known')
+  const [scope, setScope] = useState<'all' | 'friends'>('all')
   const [rows, setRows] = useState<Rank[] | 'load' | 'error'>('load')
   const [turn, setTurn] = useState(0)
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Rank | null>(null)
+  const search = q.length >= 3, friends = save.friends.join()
   useEffect(() => {
     if (!player) return
     let live = true
     setRows('load')
-    ranking(key).then((r) => { if (live) setRows(r) }).catch(() => { if (live) setRows('error') })
-    return () => { live = false }
-  }, [key, player, turn])
+    // On attend la fin de la frappe avant de chercher.
+    const t = setTimeout(() => {
+      const mates = () => playersByUid([player.uid, ...(friends ? friends.split(',') : [])]).then((l) => l.sort((a, b) => (b[key] ?? 0) - (a[key] ?? 0)))
+      ;(search ? searchPlayers(q) : scope === 'friends' ? mates() : ranking(key)).then((r) => { if (live) setRows(r) }).catch(() => { if (live) setRows('error') })
+    }, search ? 400 : 0)
+    return () => { live = false; clearTimeout(t) }
+  }, [key, player, turn, scope, friends, q, search])
 
   const show = KEYS.find(([k]) => k === key)![2]
+  const isFriend = open !== null && save.friends.includes(open.uid)
+  const toggle = (uid: string) => update((s) => ({ ...s, lookAt: Date.now(), friends: s.friends.includes(uid) ? s.friends.filter((x) => x !== uid) : [...s.friends, uid].slice(0, MAX_FRIENDS) }))
   return (
     <>
-      <div className="banner"><div><h1>Classement</h1><p>Tous les joueurs</p></div><Buddy id={6} /></div>
+      <div className="banner"><div><h1>Classement</h1><p>{scope === 'friends' ? 'Mes amis' : 'Tous les joueurs'}</p></div><Buddy id={6} /></div>
       {!player ? <>
         <p className="soft">Connecte-toi pour voir le classement et y entrer.</p>
         <button className="primary" disabled={!cloudReady} onClick={onSignIn}>Continuer avec Google</button><p className="msg" role="status">{message}</p>
       </> : <>
-        <NickForm save={save} update={update} player={player} onDone={() => setTurn((t) => t + 1)} />
-        <div className="seg" role="group" aria-label="Trier par">{KEYS.map(([k, label]) => <button key={k} aria-pressed={key === k} onClick={() => setKey(k)}>{label}</button>)}</div>
-        {key === 'rate' && <p className="soft">À partir de 50 réponses.</p>}
+        <input type="search" value={q} onChange={(e) => setQ(cleanNick(e.target.value))} placeholder="Chercher un pseudo" aria-label="Chercher un pseudo" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+        {!search && <>
+          <div className="seg" role="group" aria-label="Joueurs affichés"><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Tous</button><button aria-pressed={scope === 'friends'} onClick={() => setScope('friends')}>Amis</button></div>
+          <div className="seg keys" role="group" aria-label="Trier par">{KEYS.map(([k, label]) => <button key={k} aria-pressed={key === k} onClick={() => setKey(k)}>{label}</button>)}</div>
+          {key === 'rate' && <p className="soft">À partir de 50 réponses.</p>}
+          {scope === 'friends' && !save.friends.length && <p className="soft">Cherche le pseudo d’un pote, ouvre son profil et ajoute-le.</p>}
+        </>}
         {rows === 'load' ? <p className="soft">Chargement…</p> : rows === 'error' ? <button className="ghost" onClick={() => setTurn(turn + 1)}>Classement indisponible, réessayer</button>
-          : !rows.length ? <p className="soft">Personne pour l’instant. Sois le premier !</p>
-          : <ol className="ranks">{rows.map((r, i) => <li key={r.uid} className={r.uid === player.uid ? 'mine' : ''}><b>{i + 1}</b><span className="ava"><Emblem id={r.avatar} /></span><strong>{r.name}</strong><span>{show(r)}</span></li>)}</ol>}
+          : !rows.length ? <p className="soft">{search ? 'Aucun joueur avec ce pseudo.' : 'Personne pour l’instant. Sois le premier !'}</p>
+          : <ol className={search ? 'ranks open plain' : 'ranks open'}>{rows.map((r, i) => <li key={r.uid} className={r.uid === player.uid ? 'mine' : ''}><button onClick={() => setOpen(r)}>{!search && <b>{i + 1}</b>}<span className="ava"><Emblem id={r.avatar} /></span><strong>{r.name}</strong><span>{show(r)}</span></button></li>)}</ol>}
       </>}
+      {open && <PlayerSheet who={open} onClose={() => setOpen(null)}>
+        {open.uid !== player?.uid && <button className={isFriend ? 'ghost' : 'primary'} disabled={!isFriend && save.friends.length >= MAX_FRIENDS} onClick={() => toggle(open.uid)}>{isFriend ? 'Retirer de mes amis' : 'Ajouter en ami'}</button>}
+      </PlayerSheet>}
     </>
   )
 }

@@ -2,22 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App as NativeApp } from '@capacitor/app'
 import { SETS, type QuizSet, type Species } from './data'
-import { applyAnswer, coins, emptySave, levelOf, load, merge, store, type Answer, type Save } from './save'
-import { cloudReady, publish, signIn, signOut, sync, watchPlayer, type Player } from './cloud'
+import { applyAnswer, coins, emptySave, giftNews, levelOf, load, merge, store, xpOf, type Answer, type Save } from './save'
+import { cloudReady, isAdmin, publish, signIn, signOut, sync, watchPlayer, type Player } from './cloud'
 import { hasEvoQuestion, pick } from './quiz'
 import { Quiz, type Mode } from './QuizScreen'
 import { Notebook, Profile, Shop } from './Pages'
 import { Home, Launcher } from './Home'
 import { Boss } from './AdventureView'
+import { Buddy } from './QuizScreen'
 import { Deco } from './Fx'
 import { Emblem } from './Emblem'
+import { Admin } from './Admin'
 import { Ranking } from './Ranking'
 import { Learn } from './Learn'
-import { Welcome, NickPrompt } from './Welcome'
+import { Success } from './Success'
+import { finishRound, settle } from './achievements'
+import { Banned, Welcome, NickPrompt } from './Welcome'
 import { bossTeam, isBoss, levelPool, levelStars, zoneOf } from './adventure'
 import { APK_URL, checkUpdate, type UpdateState } from './update'
 
-type Tab = 'home' | 'ranking' | 'notebook' | 'shop' | 'profile'
+type Tab = 'home' | 'ranking' | 'admin' | 'success' | 'notebook' | 'shop' | 'profile'
 interface Round { set: QuizSet; mode: Mode; questions: Species[]; key: number; level?: number; learn?: boolean }
 const TABS: [Tab, string, string][] = [
   ['home', 'Accueil', 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'],
@@ -31,9 +35,21 @@ export const Logo = () => <span className="brand"><img src="./logo.svg" alt="" /
 
 export function App() {
   const [deco, setDeco] = useState('aucune')
-  return <><Deco id={deco} /><Game onDeco={setDeco} /></>
+  const [won, setWon] = useState<Won>([])
+  const onWon = useCallback((w: Won) => setWon((old) => [...old, ...w]), [])
+  useEffect(() => {
+    if (!won.length) return
+    const t = setTimeout(() => setWon([]), 4500)
+    return () => clearTimeout(t)
+  }, [won])
+  return <><Deco id={deco} /><Game onDeco={setDeco} onWon={onWon} /><Toast won={won} /></>
 }
-function Game({ onDeco }: { onDeco: (id: string) => void }) {
+type Won = { name: string; reward: number; mon: number }[]
+function Toast({ won }: { won: Won }) {
+  if (!won.length) return null
+  return <div className="toast" role="status"><Buddy id={won[0].mon} /><div><b>{won.length > 1 ? `${won.length} récompenses !` : won[0].name}</b><span>+{won.reduce((n, w) => n + w.reward, 0)} pièces</span></div></div>
+}
+function Game({ onDeco, onWon }: { onDeco: (id: string) => void; onWon: (w: Won) => void }) {
   const [save, setSave] = useState(load)
   const [tab, setTab] = useState<Tab>('home')
   const [round, setRound] = useState<Round | null>(null)
@@ -41,6 +57,8 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
   const [cloudMsg, setCloudMsg] = useState('')
   const saveRef = useRef(save)
   const [setId, setSetId] = useState('g1')
+  const [admin, setAdmin] = useState(false)
+  const [news, setNews] = useState('')
   const [authKnown, setAuthKnown] = useState(false)
   const [launch, setLaunch] = useState<Mode | null>(null)
   const [updating, setUpdating] = useState<UpdateState>('none')
@@ -59,8 +77,10 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
     try {
       const remote = await sync(uid, saveRef.current)
       // Une réponse donnée pendant l'envoi est conservée.
-      update((s) => (s.owner === null || s.owner === uid ? { ...merge(s, remote), owner: uid } : remote))
-      if (saveRef.current.nick) await publish(uid, saveRef.current).catch(() => {}) // le classement ne bloque pas la sauvegarde
+      const got = giftNews(saveRef.current.gift, remote.gift)
+      if (got) setNews(got)
+      update((s) => (s.owner === null || s.owner === uid ? { ...merge(s, remote), owner: uid, gift: remote.gift } : remote))
+      if (saveRef.current.nick && !remote.gift.banned) await publish(uid, saveRef.current).catch(() => {}) // le classement ne bloque pas la sauvegarde
       setCloudMsg('Progression enregistrée sur ton compte.')
     } catch { setCloudMsg('Pas de réseau : la progression reste sur cet appareil pour l’instant.') }
   }, [update])
@@ -72,8 +92,21 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
     return () => { dead = true; stop() }
   }, [pushCloud])
 
+  useEffect(() => {
+    setAdmin(false)
+    if (player) isAdmin(player.uid).then(setAdmin).catch(() => {})
+  }, [player])
+
+  // Succès et quêtes : vérifiés à chaque changement, annoncés quelques secondes.
+  useEffect(() => {
+    const r = settle(save)
+    if (!r.won.length) return
+    update((s) => settle(s).save)
+    onWon(r.won)
+  }, [save, update, onWon])
+
   // Envoi groupé, 3 s après le dernier changement.
-  const dirty = `${save.xp}|${save.asked}|${save.owned.length}|${save.lookAt}|${save.rounds}|${Object.values(save.adventure).join('')}`
+  const dirty = `${save.xp}|${save.asked}|${save.owned.length}|${save.lookAt}|${save.rounds}|${save.done.length}|${Object.values(save.adventure).join('')}`
   useEffect(() => {
     if (!player) return
     const t = setTimeout(() => void pushCloud(player.uid), 3000)
@@ -116,7 +149,7 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
     const boss = isBoss(n), questions = boss ? bossTeam(zoneOf(n)) : pick(levelPool(n), 99, () => 0)
     setRound({ set: { id: 'adventure', title: '', sub: '', pool: questions }, mode: 'name', questions, key: Date.now(), level: n, learn: learn && !boss })
   }
-  const win = (n: number, stars: number) => update((s) => ({ ...s, rounds: s.rounds + 1, adventure: stars ? { ...s.adventure, [n]: Math.max(s.adventure[n] ?? 0, stars) } : s.adventure }))
+  const win = (n: number, stars: number) => update((s) => ({ ...finishRound(s, stars > 0), adventure: stars ? { ...s.adventure, [n]: Math.max(s.adventure[n] ?? 0, stars) } : s.adventure }))
   const login = () => { setCloudMsg('Connexion…'); signIn().catch(() => setCloudMsg('La connexion Google n’a pas abouti. Réessaie.')) }
 
   if (round?.level && isBoss(round.level)) {
@@ -136,16 +169,16 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
       onAnswer={(a: Answer) => update((s) => applyAnswer(s, a))}
       onDone={(percent) => update((s) => {
         const k = `${round.set.id}:${round.mode}`
-        return { ...s, rounds: s.rounds + 1, best: { ...s.best, [k]: Math.max(s.best[k] ?? 0, percent) } }
+        return { ...finishRound(s, false), best: { ...s.best, [k]: Math.max(s.best[k] ?? 0, percent) } }
       })}
       onReplay={(only) => only ? setRound({ ...round, questions: only, key: Date.now() }) : start(round.set, round.mode, round.questions.length)} />
   )
 
-  const lvl = levelOf(save.xp)
+  const lvl = levelOf(xpOf(save))
   return (
     <div className="shell">
       <header className="top">
-        <Logo />
+        <button aria-label="PokéSearch, retour à l’accueil" onClick={() => { setTab('home'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><Logo /></button>
         <button className="who" onClick={() => setTab('profile')} aria-label={`Profil, niveau ${lvl.level}`}>
           <span className="coins">Niv. {lvl.level}<b>{coins(save)} pièces</b></span>
           <span className="ava"><Emblem id={save.avatar} /></span>
@@ -153,13 +186,16 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
       </header>
       <main>
         {updating === 'apk' && <a className="notice" href={APK_URL}>Une nouvelle version de l’appli est disponible. Touche ici pour l’installer.</a>}
+        {news && <button className="notice" onClick={() => setNews('')}>Cadeau reçu : {news} !</button>}
+        {tab === 'admin' && admin && player && <Admin player={player} onSent={(uid) => { if (uid === player.uid) void pushCloud(uid) }} />}
         {tab === 'home' && <Home save={save} update={update} setId={setId} onSet={(id) => { setSetId(id); setLaunch('name') }} onMode={setLaunch}
-          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} onLevel={(n) => startLevel(n)} onRanking={() => setTab('ranking')} />}
+          onReview={(list) => start(SETS.find((x) => x.id === 'all')!, 'name', 0, list)} onNotebook={() => setTab('notebook')} onLevel={(n) => startLevel(n)} onRanking={() => setTab('ranking')} onSuccess={() => setTab('success')} />}
+        {tab === 'success' && <Success save={save} update={update} />}
         {tab === 'ranking' && <Ranking save={save} update={update} player={player} cloudReady={cloudReady} message={cloudMsg} onSignIn={login} />}
         {tab === 'notebook' && <Notebook save={save} update={update} />}
         {tab === 'shop' && <Shop save={save} update={update} />}
         {tab === 'profile' && (
-          <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg} onRanking={() => setTab('ranking')}
+          <Profile save={save} update={update} player={player} cloudReady={cloudReady} cloudMsg={cloudMsg} onRanking={() => setTab('ranking')} onSuccess={() => setTab('success')} onShop={() => setTab('shop')} onAdmin={admin ? () => setTab('admin') : undefined}
             onSignIn={login}
             onSignOut={async () => {
               // On envoie d'abord les derniers points, puis l'appareil repart à zéro pour le joueur suivant.
@@ -177,6 +213,7 @@ function Game({ onDeco }: { onDeco: (id: string) => void }) {
       {launch && <Launcher save={save} setId={setId} mode={launch} onStart={start} onClose={() => setLaunch(null)} />}
       {cloudReady && (authKnown ? !player : !save.owner) && <Welcome message={cloudMsg} onSignIn={login} />}
       {player && !save.nick && <NickPrompt save={save} update={update} player={player} ready={save.owner === player.uid} message={cloudMsg} onRetry={() => void pushCloud(player.uid)} />}
+      {player && save.owner === player.uid && save.gift.banned && <Banned message={cloudMsg} onRetry={() => void pushCloud(player.uid)} />}
       {(updating === 'downloading' || updating === 'checking') && <div className="updating" role="status"><img src="./logo.svg" alt="" /><b>{updating === 'checking' ? 'Recherche de mise à jour…' : 'Installation de la mise à jour…'}</b></div>}
     </div>
   )

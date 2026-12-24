@@ -18,6 +18,16 @@ export function Welcome({ message, onSignIn }: { message: string; onSignIn: () =
   )
 }
 
+export function Banned({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="welcome" role="dialog" aria-modal="true" aria-label="Compte bloqué">
+      <div className="party"><Buddy id={143} /></div>
+      <h1>Compte bloqué</h1><p className="soft">L’admin de PokéSearch a bloqué ce compte.</p>
+      <button className="ghost" onClick={onRetry}>Vérifier à nouveau</button><p className="msg" role="status">{message.startsWith('Pas de réseau') ? message : ''}</p>
+    </div>
+  )
+}
+
 interface NickProps { save: Save; update: (fn: (s: Save) => Save) => void; player: Player; ready: boolean; message: string; onRetry: () => void }
 /** Ensuite, le pseudo. On attend d'abord la sauvegarde en ligne : un joueur déjà inscrit n'a rien à refaire. */
 export function NickPrompt({ save, update, player, ready, message, onRetry }: NickProps) {

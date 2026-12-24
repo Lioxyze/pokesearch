@@ -39,7 +39,7 @@ export function AdventureMap({ save, onLevel }: { save: Save; onLevel: (n: numbe
           <path className="trail" d={TRAIL} /><path className="dash" d={TRAIL} />
         </svg>
         {SPOTS.map(([x, y], i) => {
-          const n = z * PER_ZONE + i + 1, boss = isBoss(n), open = isOpen(p, n), stars = p[n] ?? 0
+          const n = z * PER_ZONE + i + 1, boss = isBoss(n), open = save.gift.levels || isOpen(p, n), stars = p[n] ?? 0
           return (
             <button key={n} style={{ left: `${x / 3.2}%`, top: `${y / 4.46}%` }} disabled={!open} onClick={() => onLevel(n)}
               className={`node ${boss ? 'boss' : ''} ${stars ? 'done' : ''} ${n === now && !stars ? 'now' : ''}`} aria-label={`${boss ? `Arène ${name}` : `Niveau ${n}`}${open ? '' : ', verrouillé'}`}>

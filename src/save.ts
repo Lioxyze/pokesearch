@@ -1,8 +1,21 @@
 import type { Lang } from './data'
-import { badgesOf, type Progress } from './adventure'
+import { ZONES, badgesOf, type Progress } from './adventure'
+import { emptyDay, rewards, today, type Day } from './achievements'
 
 export interface Mastery { l: number; t: number } // niveau 0 à 5, date du dernier essai
+/** Décisions de l'admin sur un joueur : la version en ligne (gifts/{uid}) fait toujours foi, celle-ci n'est qu'une copie. */
+export interface Gift { coins: number; xp: number; shop: boolean; levels: boolean; items: string[]
+  badges: number[] // zones dont le badge est offert
+  banned: boolean
+  resets: number // +1 = l'appareil du joueur repart de zéro à sa prochaine synchronisation
+  keepNick: boolean // faux = compte supprimé : le pseudo est à rechoisir
+  name: string // pour retrouver un joueur banni, absent du classement
+}
+export const emptyGift = (): Gift => ({ coins: 0, xp: 0, shop: false, levels: false, items: [], badges: [], banned: false, resets: 0, keepNick: true, name: '' })
 export interface Save {
+  gift: Gift; resets: number
+  done: string[]; day: Day; streak: { n: number; last: string; best: number } // succès, quêtes du jour, jours de suite
+  ring: string; banner: string; fav: number; show: string[]; friends: string[] // profil et amis
   epoch: number // +1 à chaque remise à zéro : la partie la plus récente remplace alors l'ancienne sur tous les appareils
   owner: string | null // compte Google auquel appartient cette progression
   xp: number
@@ -17,7 +30,7 @@ export interface Save {
   lookAt: number // date du dernier changement de réglage
 }
 
-export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar' | 'back' | 'deco' | 'win'; name: string; price: number; look: string }
+export interface Item { id: string; kind: 'theme' | 'frame' | 'avatar' | 'back' | 'deco' | 'win' | 'ring' | 'banner'; name: string; price: number; look: string }
 export const ITEMS: Item[] = [
   { id: 'nuit', kind: 'theme', name: 'Lavande', price: 0, look: '#b9a5ff' },
   { id: 'jour', kind: 'theme', name: 'Menthe', price: 0, look: '#7ee0cf' },
@@ -46,6 +59,24 @@ export const ITEMS: Item[] = [
   { id: 'coeurs', kind: 'win', name: 'Cœurs', price: 300, look: '' },
   { id: 'confettis', kind: 'win', name: 'Confettis', price: 400, look: '' },
   { id: 'cristaux', kind: 'win', name: 'Cristaux', price: 800, look: '' },
+  { id: 'r-aucun', kind: 'ring', name: 'Aucun', price: 0, look: '' },
+  { id: 'r-or', kind: 'ring', name: 'Anneau doré', price: 150, look: '' },
+  { id: 'r-feuilles', kind: 'ring', name: 'Feuillage', price: 250, look: '' },
+  { id: 'r-petales', kind: 'ring', name: 'Fleur', price: 300, look: '' },
+  { id: 'r-coeurs', kind: 'ring', name: 'Cœurs', price: 350, look: '' },
+  { id: 'r-givre', kind: 'ring', name: 'Givre', price: 450, look: '' },
+  { id: 'r-etoiles', kind: 'ring', name: 'Étoiles', price: 600, look: '' },
+  { id: 'r-flammes', kind: 'ring', name: 'Flammes', price: 800, look: '' },
+  { id: 'r-soleil', kind: 'ring', name: 'Soleil', price: 1200, look: '' },
+  { id: 'b-nuit', kind: 'banner', name: 'Nuit', price: 0, look: '' },
+  { id: 'b-aube', kind: 'banner', name: 'Aube', price: 150, look: '' },
+  { id: 'b-foret', kind: 'banner', name: 'Forêt', price: 200, look: '' },
+  { id: 'b-ocean', kind: 'banner', name: 'Océan', price: 250, look: '' },
+  { id: 'b-volcan', kind: 'banner', name: 'Volcan', price: 350, look: '' },
+  { id: 'b-bonbon', kind: 'banner', name: 'Bonbon', price: 400, look: '' },
+  { id: 'b-aurore', kind: 'banner', name: 'Aurore', price: 600, look: '' },
+  { id: 'b-galaxie', kind: 'banner', name: 'Galaxie', price: 900, look: '' },
+  { id: 'b-or', kind: 'banner', name: 'Or', price: 1500, look: '' },
   { id: 'simple', kind: 'frame', name: 'Cadre simple', price: 0, look: '' },
   { id: 'pointille', kind: 'frame', name: 'Couture', price: 100, look: '' },
   { id: 'double', kind: 'frame', name: 'Double trait', price: 200, look: '' },
@@ -81,11 +112,25 @@ export const ITEMS: Item[] = [
 const PRICE = new Map(ITEMS.map((i) => [i.id, i.price]))
 
 export const emptySave = (): Save => ({
-  epoch: 0, owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
+  gift: emptyGift(), resets: 0, done: [], day: emptyDay(), streak: { n: 0, last: '', best: 0 }, ring: 'r-aucun', banner: 'b-nuit', fav: 0, show: [], friends: [], epoch: 0, owner: null, xp: 0, earned: 0, owned: ITEMS.filter((i) => !i.price).map((i) => i.id), rounds: 0, right: 0, asked: 0,
   best: {}, mastery: {}, adventure: {}, theme: 'nuit', frame: 'simple', avatar: 'a-smile', back: 'uni', deco: 'aucune', win: 'aucun', nick: '', lang: 'fr', lookAt: 0,
 })
 
-export const coins = (s: Save) => Math.max(0, s.earned + 100 * badgesOf(s.adventure).length - s.owned.reduce((sum, id) => sum + (PRICE.get(id) ?? 0), 0))
+const gifted = (s: Save, id: string) => s.gift.shop || s.gift.items.includes(id)
+export const owns = (s: Save, id: string) => !PRICE.get(id) || s.owned.includes(id) || gifted(s, id)
+export const xpOf = (s: Save) => Math.max(0, s.xp + s.gift.xp)
+export const myBadges = (s: Save) => [...new Set([...badgesOf(s.adventure), ...s.gift.badges])]
+export const coins = (s: Save) => Math.max(0, s.earned + s.gift.coins + 100 * myBadges(s).length + rewards(s.done)
+  - s.owned.reduce((sum, id) => sum + (gifted(s, id) ? 0 : PRICE.get(id) ?? 0), 0))
+/** Ce que le joueur vient de recevoir, en une phrase ; vide s'il n'y a rien de nouveau. */
+export function giftNews(old: Gift, now: Gift): string {
+  const names = now.items.filter((id) => !old.items.includes(id)).map((id) => ITEMS.find((i) => i.id === id)?.name).filter(Boolean)
+  return [
+    now.coins > old.coins && `${now.coins - old.coins} pièces`, now.xp > old.xp && `${now.xp - old.xp} XP`,
+    now.shop && !old.shop && 'toute la boutique', now.levels && !old.levels && 'tous les niveaux',
+    ...now.badges.filter((z) => !old.badges.includes(z)).map((z) => `badge ${ZONES[z]?.[0]}`), ...names,
+  ].filter(Boolean).join(', ')
+}
 
 const xpFor = (level: number) => 50 * level * (level - 1) // niv. 2 : 100, niv. 3 : 300, niv. 4 : 600…
 export function levelOf(xp: number) {
@@ -97,9 +142,12 @@ export function levelOf(xp: number) {
 /** Fusionne deux appareils sans jamais faire reculer la progression. */
 export function merge(a: Save, b: Save): Save {
   if (a.epoch !== b.epoch) {
-    const [now, old] = a.epoch > b.epoch ? [a, b] : [b, a]
-    return { ...now, owner: a.owner ?? b.owner, nick: now.nick || old.nick }
+    return { ...(a.epoch > b.epoch ? a : b), owner: a.owner ?? b.owner }
   }
+  // Même jour : le meilleur compteur de chaque appareil ; sinon le jour le plus récent.
+  const day = a.day.d === b.day.d ? { ...a.day, right: Math.max(a.day.right, b.day.right), clean: Math.max(a.day.clean, b.day.clean), rounds: Math.max(a.day.rounds, b.day.rounds),
+    levels: Math.max(a.day.levels, b.day.levels), fresh: Math.max(a.day.fresh, b.day.fresh), done: [...new Set([...a.day.done, ...b.day.done])] } : a.day.d > b.day.d ? a.day : b.day
+  const run = a.streak.last === b.streak.last ? (a.streak.n >= b.streak.n ? a.streak : b.streak) : a.streak.last > b.streak.last ? a.streak : b.streak
   const recent = a.lookAt >= b.lookAt ? a : b
   const best = { ...a.best }
   for (const [k, v] of Object.entries(b.best)) best[k] = Math.max(best[k] ?? 0, v)
@@ -112,14 +160,21 @@ export function merge(a: Save, b: Save): Save {
     owner: a.owner ?? b.owner, xp: Math.max(a.xp, b.xp), earned: Math.max(a.earned, b.earned),
     owned: [...new Set([...a.owned, ...b.owned])], rounds: Math.max(a.rounds, b.rounds),
     right: Math.max(a.right, b.right), asked: Math.max(a.asked, b.asked), best, mastery, adventure,
+    done: [...new Set([...a.done, ...b.done])], day, streak: { ...run, best: Math.max(a.streak.best, b.streak.best) }, resets: Math.max(a.resets, b.resets),
+    ring: recent.ring, banner: recent.banner, fav: recent.fav, show: recent.show, friends: recent.friends,
     theme: recent.theme, frame: recent.frame, avatar: recent.avatar, back: recent.back, deco: recent.deco, win: recent.win, nick: recent.nick || a.nick || b.nick, lang: recent.lang, lookAt: recent.lookAt,
   }
 }
 
+/** Remise à zéro demandée par l'admin ; `epoch` la fait gagner sur tous les appareils. */
+export const applyReset = (s: Save, gift: Gift): Save => gift.resets <= s.resets ? s : { ...emptySave(), owner: s.owner, lang: s.lang, nick: gift.keepNick ? s.nick : '', epoch: s.epoch + 1, resets: gift.resets }
+
+export interface PublicStats { name: string; avatar: string; known: number; badges: number; rate: number; key?: string; lvl?: number; fav?: number; ring?: string; banner?: string; show?: string[]; ach?: number }
 /** Chiffres publics du classement. La réussite compte à partir de 50 réponses. */
-export function publicStats(s: Save) {
+export function publicStats(s: Save): PublicStats {
   return {
-    name: s.nick, avatar: s.avatar, known: Object.values(s.mastery).filter((m) => m.l >= 4).length, badges: badgesOf(s.adventure).length,
+    name: s.nick, avatar: s.avatar, known: Object.values(s.mastery).filter((m) => m.l >= 4).length, badges: myBadges(s).length,
+    key: s.nick.toLowerCase(), lvl: levelOf(xpOf(s)).level, fav: s.fav, ring: s.ring, banner: s.banner, show: s.show.slice(0, 3), ach: s.done.length,
     rate: s.asked >= 50 ? Math.round((100 * s.right) / s.asked) : 0,
   }
 }
@@ -130,8 +185,10 @@ export interface Answer { id: number; points: number; clean: boolean }
 export function applyAnswer(s: Save, a: Answer, now = Date.now()): Save {
   const l = s.mastery[a.id]?.l ?? 0
   const next = a.points === 0 ? Math.max(0, l - 2) : a.clean ? Math.min(5, l + 1) : Math.max(1, l)
+  const day = today(s, now)
   return {
-    ...s, xp: s.xp + Math.round(a.points / 5), earned: s.earned + Math.round(a.points / 20),
+    ...s, day: { ...day, right: day.right + (a.points > 0 ? 1 : 0), clean: day.clean + (a.clean && a.points > 0 ? 1 : 0), fresh: day.fresh + (l === 0 && next > 0 ? 1 : 0) },
+    xp: s.xp + Math.round(a.points / 5), earned: s.earned + Math.round(a.points / 20),
     asked: s.asked + 1, right: s.right + (a.points > 0 ? 1 : 0), mastery: { ...s.mastery, [a.id]: { l: next, t: now } },
   }
 }

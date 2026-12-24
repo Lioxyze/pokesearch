@@ -5,10 +5,16 @@ service cloud.firestore {
     function playerPath(uid) { return /databases/$(database)/documents/players/$(uid); }
     function nickPath(name) { return /databases/$(database)/documents/nicks/$(name.lower()); }
 
+    // Admin : le document admins/{uid} se crée seulement à la main, dans la console Firebase.
+    function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function giftPath(uid) { return /databases/$(database)/documents/gifts/$(uid); }
+    function notBanned(uid) { return !exists(giftPath(uid)) || get(giftPath(uid)).data.get('banned', false) == false; }
+
     // Chaque joueur ne lit et n'écrit que sa propre sauvegarde.
     match /saves/{uid} {
-      allow read, delete: if isMe(uid);
-      allow create, update: if isMe(uid) && request.resource.data.keys().hasOnly(['json', 'updated'])
+      allow read: if isMe(uid);
+      allow delete: if isMe(uid) || isAdmin();
+      allow create, update: if isMe(uid) && notBanned(uid) && request.resource.data.keys().hasOnly(['json', 'updated'])
         && request.resource.data.json is string && request.resource.data.json.size() < 200000;
     }
 
@@ -16,24 +22,27 @@ service cloud.firestore {
     match /players/{uid} {
       function count(v, max) { return v is int && v >= 0 && v <= max; }
       function valid(d) {
-        return d.keys().hasOnly(['name', 'avatar', 'known', 'rate', 'badges', 'updated'])
+        return d.keys().hasOnly(['name', 'avatar', 'known', 'rate', 'badges', 'updated', 'key', 'lvl', 'fav', 'ring', 'banner', 'show', 'ach'])
           && d.keys().hasAll(['name', 'avatar', 'known', 'rate', 'badges', 'updated'])
           && d.name is string && d.name.matches('[A-Za-z0-9_-]{3,16}')
           && d.avatar is string && d.avatar.matches('[a-z0-9-]{1,20}')
           && count(d.known, 1025) && count(d.rate, 100) && count(d.badges, 14)
+          && d.get('key', d.name.lower()) == d.name.lower() && count(d.get('lvl', 1), 10000) && count(d.get('fav', 0), 1025) && count(d.get('ach', 0), 500)
+          && d.get('ring', 'x').matches('[a-z-]{1,20}') && d.get('banner', 'x').matches('[a-z-]{1,20}')
+          && d.get('show', []) is list && d.get('show', []).size() <= 3
           && d.updated == request.time;
       }
       function ownsNick(name) { return getAfter(nickPath(name)).data.uid == request.auth.uid; }
       // Anti-triche : on ne progresse pas plus vite qu'un humain (4 bonnes réponses, soit 8 s, par Pokémon appris).
       function elapsed() { return request.time.toMillis() - resource.data.updated.toMillis(); }
       allow read: if request.auth != null;
-      allow create: if isMe(uid) && valid(request.resource.data) && ownsNick(request.resource.data.name)
+      allow create: if isMe(uid) && notBanned(uid) && valid(request.resource.data) && ownsNick(request.resource.data.name)
         && request.resource.data.known <= 150 && request.resource.data.badges <= 2;
-      allow update: if isMe(uid) && valid(request.resource.data) && ownsNick(request.resource.data.name)
+      allow update: if isMe(uid) && notBanned(uid) && valid(request.resource.data) && ownsNick(request.resource.data.name)
         && (request.resource.data.name.lower() == resource.data.name.lower() || !existsAfter(nickPath(resource.data.name)))
         && request.resource.data.known <= resource.data.known + 5 + elapsed() / 8000
         && request.resource.data.badges <= resource.data.badges + 1 + elapsed() / 300000;
-      allow delete: if isMe(uid) && !existsAfter(nickPath(resource.data.name));
+      allow delete: if isAdmin() || (isMe(uid) && !existsAfter(nickPath(resource.data.name)));
     }
 
     // Un pseudo = un seul joueur, sans différence entre majuscules et minuscules.
@@ -41,8 +50,25 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow create: if request.auth != null && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
         && getAfter(playerPath(request.auth.uid)).data.name.lower() == nick;
-      allow delete: if request.auth != null && resource.data.uid == request.auth.uid
+      allow delete: if isAdmin() || request.auth != null && resource.data.uid == request.auth.uid
         && (!existsAfter(playerPath(request.auth.uid)) || getAfter(playerPath(request.auth.uid)).data.name.lower() != nick);
+    }
+
+    match /admins/{uid} {
+      allow get: if isMe(uid);
+    }
+    // Cadeaux et sanctions : seul un admin en donne ; un joueur ne voit que les siens.
+    match /gifts/{uid} {
+      function amount(v) { return v is int && v >= -1000000 && v <= 1000000; }
+      function fields() { return ['coins', 'xp', 'shop', 'levels', 'items', 'badges', 'banned', 'resets', 'keepNick', 'name']; }
+      function gift(d) {
+        return d.keys().hasOnly(fields()) && d.keys().hasAll(fields())
+          && amount(d.coins) && amount(d.xp) && amount(d.resets) && d.shop is bool && d.levels is bool && d.banned is bool && d.keepNick is bool
+          && d.items is list && d.items.size() <= 200 && d.badges is list && d.badges.size() <= 14 && d.name is string && d.name.size() <= 16;
+      }
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && gift(request.resource.data);
     }
   }
 }

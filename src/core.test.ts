@@ -4,7 +4,8 @@ import { check, evoQuestion, hasEvoQuestion, hintOrder, nameScore, pick, slots, 
 import { LEVELS, ZONES, bossTeam, isBoss, isOpen, levelPool, zonePool } from './adventure'
 import { humanPace } from './cloud'
 import { decide } from './update'
-import { applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
+import { ACHIEVEMENTS, dayKey, finishRound, questsOf, settle, streakNow } from './achievements'
+import { ITEMS, applyReset, emptyGift, giftNews, myBadges, owns, xpOf, applyAnswer, cleanNick, coins, emptySave, publicStats, levelOf, merge } from './save'
 
 describe('données', () => {
   it('151 premiers et ensembles non vides', () => {
@@ -85,7 +86,58 @@ describe('aventure', () => {
 })
 it('remise à zéro : l’ancienne partie ne revient pas', () => {
   const old = { ...emptySave(), owner: 'u', xp: 480, earned: 900, nick: 'Lioxys', adventure: { 1: 3 }, lookAt: 9 }, fresh = { ...emptySave(), owner: 'u', epoch: 1 }
-  for (const m of [merge(old, fresh), merge(fresh, old)]) expect(m).toEqual({ ...fresh, nick: 'Lioxys' })
+  for (const m of [merge(old, fresh), merge(fresh, old)]) expect(m).toEqual(fresh)
+})
+it('cadeaux de l’admin : pièces, XP, objets gratuits, reprise', () => {
+  const s = { ...emptySave(), earned: 100, xp: 50, owned: ['a-fox'] }
+  expect(coins(s)).toBe(20)
+  expect(owns(s, 'aurore')).toBe(false)
+  const g = { ...s, gift: { ...emptyGift(), coins: 500, xp: 1000, shop: true, levels: true } }
+  expect(coins(g)).toBe(600) // un objet offert n'est plus décompté
+  expect(xpOf(g)).toBe(1050)
+  expect(owns(g, 'aurore')).toBe(true)
+  expect(coins({ ...s, gift: { ...emptyGift(), coins: -999 } })).toBe(0)
+  expect(giftNews(s.gift, g.gift)).toBe('500 pièces, 1000 XP, toute la boutique, tous les niveaux')
+  expect(giftNews(g.gift, g.gift)).toBe('')
+  expect(giftNews(g.gift, emptyGift())).toBe('')
+})
+it('admin : badge offert, remise à zéro appliquée une seule fois partout', () => {
+  const s = { ...emptySave(), owner: 'u', nick: 'Pote', xp: 900, done: ['known-1'], adventure: { 10: 2 } }
+  expect(myBadges({ ...s, gift: { ...emptyGift(), badges: [0, 3] } })).toEqual([0, 3])
+  const order = { ...emptyGift(), resets: 1 }, zero = applyReset(s, order)
+  expect(zero).toMatchObject({ xp: 0, done: [], nick: 'Pote', owner: 'u', epoch: 1, resets: 1 })
+  expect(applyReset({ ...zero, xp: 5 }, order).xp).toBe(5)
+  expect(merge(s, zero).xp).toBe(0) // un autre téléphone ne ramène pas l'ancienne partie
+  expect(applyReset(s, { ...order, keepNick: false }).nick).toBe('')
+})
+describe('succès et quêtes', () => {
+  const T = new Date(2026, 5, 10, 12).getTime(), DAY = 864e5
+  it('identifiants uniques, Pokémon réels, objectifs possibles', () => {
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length)
+    expect(ACHIEVEMENTS.every((a) => BY_ID.has(a.mon) && a.goal > 0 && a.reward > 0)).toBe(true)
+    const all = { ...emptySave(), rounds: 1e5, right: 1e5, xp: 1e7, streak: { n: 200, last: '', best: 200 }, owned: ITEMS.map((i) => i.id),
+      mastery: Object.fromEntries(ALL.map((p) => [p.id, { l: 5, t: 1 }])), adventure: Object.fromEntries(Array.from({ length: LEVELS }, (_, i) => [i + 1, 3])) }
+    expect(settle(all, T).save.done.length).toBe(ACHIEVEMENTS.length)
+  })
+  it('trois quêtes différentes chaque jour', () => { for (let i = 0; i < 40; i++) expect(new Set(questsOf(dayKey(T + i * DAY)).map((q) => q.id)).size).toBe(3) })
+  it('un gain n’est donné qu’une fois', () => {
+    let s = emptySave()
+    for (let i = 1; i <= 45; i++) s = applyAnswer(s, { id: i, points: 100, clean: true }, T)
+    s = finishRound(finishRound(s, true, T), true, T)
+    const a = settle(s, T), b = settle(a.save, T)
+    expect(a.save.day.done.length).toBe(3)
+    expect(coins(a.save) - coins(s)).toBe(a.won.reduce((n, w) => n + w.reward, 0))
+    expect(b.won).toEqual([]); expect(b.save).toBe(a.save)
+    expect(settle(merge(s, a.save), T).won).toEqual([]) // autre téléphone en retard
+  })
+  it('un cadeau d’XP ne donne pas de succès', () => expect(settle({ ...emptySave(), gift: { ...emptyGift(), xp: 1e6, badges: [0, 1, 2] } }, T).won).toEqual([]))
+  it('série : continue le lendemain, repart après un trou, garde le record', () => {
+    let s = finishRound(finishRound(emptySave(), false, T), false, T)
+    expect(s.streak.n).toBe(1)
+    s = finishRound(s, false, T + DAY); expect(s.streak.n).toBe(2)
+    expect(streakNow(s, T + 3 * DAY)).toBe(0)
+    s = finishRound(s, false, T + 5 * DAY); expect(s.streak).toMatchObject({ n: 1, best: 2 })
+  })
 })
 describe('progression', () => {
   it('tirage sans doublon', () => expect(new Set(pick(SETS[0].pool, 151, () => 5)).size).toBe(151))

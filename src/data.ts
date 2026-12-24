@@ -18,7 +18,7 @@ export function familyOf(id: number): Species[][] {
   return stages
 }
 
-const REGIONS = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unys', 'Kalos', 'Alola', 'Galar', 'Paldea']
+export const REGIONS = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unys', 'Kalos', 'Alola', 'Galar', 'Paldea']
 export interface QuizSet { id: string; title: string; sub: string; pool: Species[] }
 const lastGen = Math.max(...ALL.map((s) => s.gen))
 const ofGen = (g: number) => ALL.filter((s) => s.gen === g)
