@@ -5,9 +5,16 @@ Quiz de fan, gratuit et non officiel, pour apprendre les noms et les évolutions
 - Site : https://lioxyze.github.io/pokesearch/
 - APK : https://github.com/Lioxyze/pokesearch/releases/latest/download/PokeSearch.apk
 
+## Documentation
+- [CLAUDE.md](CLAUDE.md) : à lire en premier pour reprendre le projet (règles, état, pièges)
+- [docs/REPRISE.md](docs/REPRISE.md) : tout réinstaller sur un PC neuf, et quoi sauvegarder
+- [docs/TECHNIQUE.md](docs/TECHNIQUE.md) : fonctionnement du code, des données et des mises à jour
+- [docs/PRODUIT.md](docs/PRODUIT.md) : règles du jeu, design, historique et idées
+
 ## Commandes
 - `npm run dev` : version locale
 - `npm test` : tests
+- `npm run test:rules` : tests des règles Firestore dans un émulateur local
 - `npm run data` : régénère `src/species.json` depuis PokéAPI
 - `npm run build` : site dans `dist/`
 - `npm run android` : APK signé dans `release/` (JDK 21 et SDK Android 36 dans `.tools/`)

@@ -4,6 +4,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { randomBytes } from 'node:crypto'
 import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..'); process.chdir(root)
+if (!existsSync('.signing/kileki.jks') && !process.argv.includes('--nouvelle-cle')) {
+  console.error('Clé de signature absente (.signing/). Remets ta copie de sauvegarde. Si elle est perdue : npm run android -- --nouvelle-cle, puis lis docs/REPRISE.md.')
+  process.exit(1)
+}
 const jdkDir = resolve('.tools/jdk')
 const env = { ...process.env, JAVA_HOME: join(jdkDir, readdirSync(jdkDir)[0]), ANDROID_HOME: resolve('.tools/sdk') }
 const run = (cmd, cwd = root) => execSync(cmd, { cwd, env, stdio: 'inherit' })

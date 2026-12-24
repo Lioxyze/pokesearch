@@ -1,0 +1,66 @@
+# Fonctionnement technique
+
+Vite, React, TypeScript, Vitest. Capacitor 8 pour Android (Capacitor 9 demandait le SDK 37). Firebase Auth et Firestore « lite ». Aucun serveur à nous.
+
+## Carte du code
+| Fichier | Rôle |
+|---|---|
+| `src/App.tsx` | État général, onglets, lancement des parties, synchronisation, bouton retour Android |
+| `src/Home.tsx` | Accueil, régions, fenêtre de lancement d'un quiz |
+| `src/QuizScreen.tsx` | Quiz des noms et des évolutions, carte à collectionner, contrôle anti-robot |
+| `src/quiz.ts` | Règles pures : comparaison des noms, indices, points, choix des questions |
+| `src/adventure.ts` | Règles pures de l'aventure : zones, niveaux, équipes d'arène, étoiles |
+| `src/AdventureView.tsx` | Carte des niveaux et combat d'arène |
+| `src/Learn.tsx` | Découverte des cartes avant un niveau |
+| `src/Pages.tsx` | Carnet, fiche d'un Pokémon, boutique, profil |
+| `src/Ranking.tsx` | Classement et choix du pseudo |
+| `src/Welcome.tsx` | Écrans obligatoires : Google, puis pseudo |
+| `src/Emblem.tsx`, `src/Fx.tsx` | Dessins : emblèmes, badges, ambiances, effets de victoire |
+| `src/save.ts` | Sauvegarde, objets de la boutique, pièces, niveaux, fusion |
+| `src/cloud.ts` | Connexion, sauvegarde en ligne, pseudos, classement |
+| `src/update.ts` | Mise à jour de l'appli installée |
+| `src/data.ts`, `src/species.json` | Pokémon, générations, types, adresses des images |
+| `src/style.css` | Tout le style ; thèmes par `data-theme`, décors par classe `back-…` |
+
+Pièges : `adventure.ts` et `AdventureView.tsx` ne peuvent pas différer seulement par la casse (Windows). Les identifiants d'`ITEMS` sont enregistrés chez les joueurs : ne jamais les renommer.
+
+## Démarrage
+1. Appli Android : recherche d'une mise à jour (5 s au plus).
+2. Pas connecté : écran Google obligatoire. Hors ligne, un joueur déjà connecté entre quand même.
+3. Sauvegarde en ligne récupérée, puis pseudo obligatoire s'il n'y en a pas.
+
+## Sauvegarde
+- Copie locale dans `localStorage`, clé `pokesearch:save` ; copie en ligne dans `saves/{uid}` (`json`, `updated`).
+- `merge` garde le meilleur de chaque appareil : la progression ne recule jamais. Réglages : le changement le plus récent (`lookAt`).
+- **Remise à zéro :** écrire une sauvegarde vide avec `epoch` augmenté de 1. Une simple suppression serait annulée par la fusion avec un autre appareil. Le pseudo est conservé.
+- Envoi 3 s après un changement et quand l'appli passe en arrière-plan.
+- Les pièces ne sont pas stockées : gains + 100 par badge − prix des objets possédés. Changer un prix change donc le solde des joueurs.
+- Pour un nouveau champ : l'ajouter à `Save`, `emptySave` et `merge`.
+
+## Firestore (`firebase/firestore.rules`)
+| Collection | Contenu | Accès |
+|---|---|---|
+| `saves/{uid}` | sauvegarde | son propriétaire seulement |
+| `players/{uid}` | pseudo, avatar, appris, réussite, badges, date | lecture pour les connectés, écriture par soi |
+| `nicks/{pseudo en minuscules}` | `uid` du détenteur | un seul pseudo par joueur |
+
+- `publishTo` réserve le pseudo et met à jour la fiche dans une même transaction ; les règles contrôlent les deux ensemble.
+- Pseudo : 3 à 16 caractères parmi lettres sans accent, chiffres, `_` et `-`.
+- Les règles **ne sont pas publiées par GitHub**. Après modification : `npm run test:rules`, puis coller le fichier dans la console Firebase (Firestore, Règles, Publier). Publier les règles avant le code qui en dépend.
+
+## Anti-triche
+- Appli : collage bloqué, saisie simulée refusée, réponse trop rapide ignorée (`isHuman`).
+- Base : 5 Pokémon appris puis 1 toutes les 8 s, 1 badge puis 1 toutes les 5 min ; 150 appris et 2 badges au plus à l'inscription. `humanPace` (dans `cloud.ts`) applique les mêmes limites : **modifier les deux ensemble**.
+- Limites connues : une IA qui tape à vitesse humaine passe, et un joueur technique peut modifier sa propre sauvegarde. Seul un serveur l'empêcherait.
+
+## Mises à jour
+1. Push sur `main` : `.github/workflows/publier.yml` teste, construit, crée `app-N.zip` et `update.json` (`build`, `native`, `file`, `sha256`), puis publie le site.
+2. `N` est le nombre de commits. Ne pas réécrire l'historique de `main` : un nombre plus petit bloquerait les mises à jour.
+3. L'appli compare `N` au sien, télécharge, vérifie l'empreinte et s'installe. Pendant une partie, elle attend l'ouverture suivante.
+4. Si la nouvelle version ne démarre pas, le module revient à la précédente, et cette version n'est plus proposée.
+5. Changement Android : augmenter `version` dans `package.json` et `api` dans `src/native.json`, fabriquer et publier l'APK, **puis** pousser. Les anciennes applis afficheront un lien vers l'APK.
+
+Le module `@capgo/capacitor-updater` est utilisé seul : aucun compte ni service Capgo.
+
+## Données
+`npm run data` régénère `species.json` depuis PokéAPI. Un ajout de Pokémon décale la répartition de l'aventure et casse les tests qui attendent 1025 : prévoir l'effet sur les niveaux déjà gagnés, et la limite de 1025 dans les règles.
